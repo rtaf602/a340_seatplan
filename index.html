@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="build" content="20261112020524">
+<meta name="build" content="20261217090932">
 <title>STATUS SEAT PLAN A340</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
@@ -280,6 +280,42 @@ dialog.wide[open]{display:flex;flex-direction:column}
 .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:14px;max-width:calc(100vw - 32px);transition:opacity .2s,transform .2s;z-index:50}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast.bad{background:var(--bad);color:#fff}
+/* ตรวจประจำสัปดาห์: ฝ่ายการช่าง / ฝ่ายสื่อสาร ยืนยันทุกวันศุกร์ */
+.wk{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.wkhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
+.wkhead h2{margin:0}
+#wkDue{font-size:13px;color:var(--muted)}
+.wkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.wkc{border:1px solid var(--line);border-left:6px solid var(--line);border-radius:6px;padding:9px 12px;display:flex;flex-direction:column;gap:3px;align-items:flex-start;background:var(--bg)}
+.wkc.ok{border-left-color:var(--ok);background:var(--ok-soft)}
+.wkc.late{border-left-color:var(--warn);background:var(--warn-soft)}
+.wkc.over{border-left-color:var(--bad);background:var(--bad-soft)}
+.wkc.wait{border-left-color:var(--warn)}
+.wkh{font-weight:700}
+.wka,.wkm{font-size:12px;color:var(--muted)}
+.wkl{font-size:13px;overflow-wrap:anywhere}
+.wkc .btn{margin-top:6px;padding:6px 14px;font-size:13px}
+.wkfoot{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px}
+.lnk{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+#wkMe{color:var(--muted);font-size:12px}
+.wkinfo{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:0 0 12px}
+.wkinfo dt{color:var(--muted)} .wkinfo dd{margin:0;font-weight:600}
+#wkHint{font-size:13px;color:var(--muted);margin:0 0 12px}
+#wkNote{min-height:56px}
+.wkpad{overflow:auto;padding:14px;display:flex;flex-direction:column;gap:16px}
+.wkpad h4{margin:0 0 6px;font-size:14px}
+.wkpad table{min-width:560px}
+.wkpad td,.wkpad th{text-align:left;vertical-align:top;font-size:13px}
+.wkpad tr:last-child td{font-weight:400}
+.wkpad td small{display:block;color:var(--muted);font-size:12px}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:0 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.chip.ok{background:var(--ok-soft);border-color:var(--ok)} .chip.late{background:var(--warn-soft);border-color:var(--warn)} .chip.miss{background:var(--bad-soft);border-color:var(--bad)}
+.wkform{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.wkform input,.wkform select{padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font:inherit;color:inherit}
+.wkform textarea{flex:1 1 260px;min-height:40px}
+.wkpad select{padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font:inherit;color:inherit}
+.wkpad .btn{padding:5px 12px;font-size:13px}
+.wkpad p{margin:0;font-size:13px;color:var(--muted)}
 
 /* report used by PREVIEW and PDF: always light, fixed A4-ish width */
 .report{
@@ -501,6 +537,12 @@ dialog.wide[open]{display:flex;flex-direction:column}
   <div class="notice" id="notice" hidden></div>
   <div class="notice upd" id="upd" hidden>มีหน้าเว็บเวอร์ชันใหม่ <button class="btn" id="updGo" type="button">โหลดเวอร์ชันใหม่</button></div>
 
+  <section class="wk" id="wk" hidden>
+    <div class="wkhead"><h2 id="wkTitle">ตรวจประจำสัปดาห์</h2><span id="wkDue"></span></div>
+    <div class="wkgrid" id="wkGrid"></div>
+    <div class="wkfoot"><button class="lnk" id="wkHistBtn" type="button">ดูประวัติการตรวจย้อนหลัง</button><button class="lnk" id="wkAdmBtn" type="button" hidden>ตั้งค่าการตรวจประจำสัปดาห์ (Admin)</button><span id="wkMe"></span></div>
+  </section>
+
   <section>
     <h2>สรุปตามโซน</h2>
     <div class="tablebox" id="sumFull"><table id="summary"></table></div>
@@ -603,6 +645,26 @@ dialog.wide[open]{display:flex;flex-direction:column}
   <p class="sub" id="pinMsg">ใส่รหัสเพื่อยืนยันการบันทึก</p>
   <input id="pinIn" type="password" autocomplete="off" placeholder="รหัส">
   <div class="acts"><button class="btn" id="pinNo" type="button">ยกเลิก</button><button class="btn pri" id="pinYes" type="button">SAVE</button></div>
+</dialog>
+
+<dialog id="wkDlg" class="small">
+  <h3 id="wkDT"></h3>
+  <p class="sub" id="wkDSub"></p>
+  <dl class="wkinfo" id="wkInfo"></dl>
+  <p id="wkHint"></p>
+  <fieldset><legend><label for="wkNote">หมายเหตุ (ถ้ามี)</label></legend><textarea id="wkNote" maxlength="300" placeholder="เช่น ตรวจครบทุกแถว, รออะไหล่จอแถว 31"></textarea></fieldset>
+  <p class="err" id="wkDErr" hidden></p>
+  <div class="acts"><button class="btn" id="wkDNo" type="button">ยกเลิก</button><button class="btn pri" id="wkDYes" type="button">ยืนยันการตรวจ</button></div>
+</dialog>
+
+<dialog id="wkHist" class="wide">
+  <div class="pvbar"><h3>ประวัติการตรวจประจำสัปดาห์</h3><div class="acts"><button class="btn" id="wkHistClose" type="button">ปิด</button></div></div>
+  <div class="wkpad" id="wkHistBody"></div>
+</dialog>
+
+<dialog id="wkAdm" class="wide">
+  <div class="pvbar"><h3>ตั้งค่าการตรวจประจำสัปดาห์</h3><div class="acts"><button class="btn" id="wkAdmClose" type="button">ปิด</button></div></div>
+  <div class="wkpad" id="wkAdmBody"></div>
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1559,6 +1621,145 @@ build();
 Object.keys(draft).forEach(function(id){if(!ITEMS[id])delete draft[id]});
 render();
 
+/* ---------- ตรวจประจำสัปดาห์: ฝ่ายการช่าง (เก้าอี้ / Galley / ห้องน้ำ) และ ฝ่ายสื่อสาร (จอ Monitor) ยืนยันทุกวันศุกร์ ----------
+   ทุกอย่างตัดสินที่ Apps Script: เวลา (ของ Google ไม่ใช่ของเครื่อง), ใครอยู่ฝ่ายไหน, ตามเวลา / เลยกำหนด, นับรายการที่แก้ไข
+   หน้านี้แสดงผลและส่งคำขอเท่านั้น */
+var WEEK=null,wkOff=0,WK_KEYS=['TECH','COMM'];
+var TH_M=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'],TH_D=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
+function wkEsc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function wkNow(){return Date.now()+wkOff}
+function wkP(n){return String(n).padStart(2,'0')}
+function wkBkk(ms){return new Date(ms+7*3600e3)}
+function wkDate(ms){var d=wkBkk(ms);return TH_D[d.getUTCDay()]+' '+d.getUTCDate()+' '+TH_M[d.getUTCMonth()]+' '+wkP((d.getUTCFullYear()+543)%100)}
+function wkT(at){if(!at)return '';var ms=Date.parse(at),d=wkBkk(ms);return wkDate(ms)+' '+wkP(d.getUTCHours())+':'+wkP(d.getUTCMinutes())+' น.'}
+function wkKeyLabel(k){var d=new Date(k+'T00:00:00Z');return 'ศุกร์ '+d.getUTCDate()+' '+TH_M[d.getUTCMonth()]+' '+wkP((d.getUTCFullYear()+543)%100)}
+function wkLeft(ms){var m=Math.max(0,Math.floor(ms/60000)),d=Math.floor(m/1440),h=Math.floor(m%1440/60);return (d?d+' วัน ':'')+(d||h?h+' ชม. ':'')+(m%60)+' นาที'}
+/* ฝ่ายของรายการที่ยังไม่ SAVE (ตรงกับที่ Apps Script นับ): สภาพที่นั่ง / Galley = ฝ่ายการช่าง, Monitor = ฝ่ายสื่อสาร,
+   หมายเหตุของที่นั่งที่มีจอในตัวใช้ช่องเดียวกัน จึงนับให้ทั้งสองฝ่าย */
+function wkDeptsOfDraft(id){var it=ITEMS[id],o={},lav=(WEEK&&WEEK.lavDept)||'TECH',ceil=/^MON-/.test(id);
+  draftFields(id).forEach(function(f){
+    if(f==='m')o.COMM=1;
+    else if(f==='s')o[it.kind==='lav'?lav:'TECH']=1;
+    else if(ceil)o.COMM=1;
+    else if(it.kind==='lav')o[lav]=1;
+    else{o.TECH=1;if(it.mon&&it.seat&&!it.kind)o.COMM=1}});
+  return Object.keys(o)}
+function wkPendingFor(k){return pendingIds().filter(function(id){return wkDeptsOfDraft(id).indexOf(k)>=0}).length}
+function wkDone(r){return !!(r&&(r.st==='ตามเวลา'||r.st==='เลยกำหนด'))}
+function renderWeek(w){
+  if(w!==undefined){WEEK=w&&w.key?w:null;if(WEEK)wkOff=Date.parse(WEEK.now)-Date.now()}
+  var box=$('wk');if(!WEEK){box.hidden=true;return}box.hidden=false;
+  var now=wkNow(),due=Date.parse(WEEK.due),close=Date.parse(WEEK.close);
+  $('wkTitle').textContent='ตรวจประจำสัปดาห์ '+WEEK.label;
+  $('wkDue').textContent=WEEK.skip?'งดตรวจสัปดาห์นี้'+(WEEK.skip.note?' · '+WEEK.skip.note:''):
+    now<=due?'กำหนดยืนยันภายใน 12:00 น. · เหลือ '+wkLeft(due-now):'เลยกำหนด 12:00 น. แล้ว · ยังกดได้ถึง '+wkDate(close-60000)+' 23:59 น. (บันทึกว่าเลยกำหนด)';
+  var g=$('wkGrid');g.innerHTML='';
+  WK_KEYS.forEach(function(k){var d=WEEK.depts[k],r=d.done,c=el('div','wkc'),cls,head;
+    if(WEEK.skip){cls='skip';head='งดตรวจ'}
+    else if(r&&r.st==='ตามเวลา'){cls='ok';head='ยืนยันแล้ว · ตามเวลา'}
+    else if(r&&r.st==='เลยกำหนด'){cls='late';head='ยืนยันแล้ว · เลยกำหนด'}
+    else if(now>due){cls='over';head='ยังไม่ยืนยัน · เลยกำหนด'}
+    else{cls='wait';head='ยังไม่ยืนยัน'}
+    c.classList.add(cls);c.appendChild(el('div','wkh',d.th+' · '+head));c.appendChild(el('div','wka',d.area));
+    if(wkDone(r)){c.appendChild(el('div','wkl',r.name+' · '+wkT(r.at)));c.appendChild(el('div','wkl',r.result+(r.note?' · '+r.note:'')))}
+    else if(!WEEK.skip)c.appendChild(el('div','wkm','สัปดาห์นี้แก้ไขในส่วนนี้ '+d.n+' รายการ'+(d.last?' · แก้ไขล่าสุด '+wkDate(Date.parse(d.last)):'')));
+    if(!WEEK.skip&&!wkDone(r)&&WEEK.mine===k){
+      if(canWrite){var b=el('button','btn pri','ยืนยันการตรวจ');b.type='button';b.addEventListener('click',function(){wkOpenConfirm(k)});c.appendChild(b)}
+      else c.appendChild(el('div','wkm','บัญชีนี้อยู่ใน '+d.th+' แต่เป็น Viewer จึงกดยืนยันไม่ได้ ให้ Admin หลักตั้ง Role ในเว็บนี้เป็น Editor'));
+    }
+    g.appendChild(c)});
+  $('wkAdmBtn').hidden=!WEEK.admin;
+  $('wkMe').textContent=WEEK.mine?'บัญชีนี้อยู่ใน '+WEEK.depts[WEEK.mine].th:(canWrite?'บัญชีนี้ยังไม่ได้กำหนดฝ่าย จึงไม่มีปุ่มยืนยัน (Admin กำหนดได้ในหน้าตั้งค่า)':'');
+}
+setInterval(function(){if(WEEK&&!document.hidden)renderWeek()},30000);
+
+/* กดยืนยัน */
+var wkDept='';
+function wkOpenConfirm(k){
+  wkDept=k;var d=WEEK.depts[k],late=wkNow()>Date.parse(WEEK.due),pend=wkPendingFor(k);
+  $('wkDT').textContent='ยืนยันการตรวจ '+d.th;$('wkDSub').textContent=WEEK.label+' · '+d.area;
+  var rows=[['ผู้ยืนยัน',who.value+' (จากระบบ Login)'],['เวลา','บันทึกเวลาของ Google ตอนกด'],['ถ้ากดตอนนี้',late?'เลยกำหนด (หลัง 12:00 น.)':'ตามเวลา'],['ผลการตรวจ',d.n?'ตรวจแล้ว มีการแก้ไข '+d.n+' รายการ':'ตรวจแล้ว ไม่มีการเปลี่ยนแปลง']];
+  $('wkInfo').innerHTML=rows.map(function(r){return '<dt>'+wkEsc(r[0])+'</dt><dd>'+wkEsc(r[1])+'</dd>'}).join('');
+  $('wkHint').textContent=d.n?'ระบบนับเองจาก SAVE ในส่วนของ'+d.th+' ตั้งแต่ ศุกร์ 12:00 น. สัปดาห์ก่อนจนถึงตอนกด'
+    :'สัปดาห์นี้ยังไม่มีการแก้ไขในส่วนของ'+d.th+' ถ้าตรวจแล้วสภาพเหมือนเดิม กดยืนยันได้เลย ถ้าพบข้อขัดข้อง ให้แก้ในผังแล้ว SAVE ก่อนยืนยัน';
+  var e=$('wkDErr');e.hidden=!pend;e.textContent=pend?'มี '+pend+' รายการในส่วนของ'+d.th+'ที่ยังไม่ได้ SAVE ให้กด SAVE ด้านบนก่อน แล้วค่อยยืนยัน':'';
+  $('wkDYes').disabled=!!pend;$('wkNote').value='';showDlg($('wkDlg'));
+}
+$('wkDNo').addEventListener('click',function(){hideDlg($('wkDlg'))});
+$('wkDYes').addEventListener('click',function(){
+  var b=$('wkDYes');if(b.disabled)return;b.disabled=true;b.textContent='กำลังบันทึก…';
+  apiPost({action:'weekConfirm',dept:wkDept,note:$('wkNote').value.trim()}).then(function(res){
+    if(res&&res.ok){hideDlg($('wkDlg'));toast('ยืนยันแล้ว · '+res.status+' · '+res.result);load()}
+    else{var e=$('wkDErr');e.hidden=false;e.textContent=(res&&res.message)||(res&&res.error==='forbidden'?'บัญชีนี้มีสิทธิ์ดูอย่างเดียว (Viewer) กดยืนยันไม่ได้':'ยืนยันไม่สำเร็จ ลองอีกครั้ง');if(res&&(res.error==='done'||res.error==='week_skip'))load()}
+  },function(){var e=$('wkDErr');e.hidden=false;e.textContent='ติดต่อ Google Sheet ไม่ได้ ลองอีกครั้ง'})
+  .then(function(){b.disabled=false;b.textContent='ยืนยันการตรวจ'});
+});
+
+/* ประวัติย้อนหลัง (ทุก Role ดูได้) */
+function wkChip(st){var c=st==='ตามเวลา'?'ok':st==='เลยกำหนด'?'late':st==='ไม่ได้ตรวจ'||/เลยกำหนด/.test(st)?'miss':'';return '<span class="chip '+c+'">'+wkEsc(st)+'</span>'}
+$('wkHistBtn').addEventListener('click',function(){
+  var body=$('wkHistBody');body.innerHTML='<p>กำลังโหลด…</p>';showDlg($('wkHist'));
+  apiPost({action:'weekHist'}).then(function(res){
+    if(!res||!res.ok){body.innerHTML='<p>'+wkEsc((res&&res.message)||'โหลดประวัติไม่สำเร็จ')+'</p>';return}
+    var cnt={TECH:{},COMM:{}};
+    res.weeks.forEach(function(w){if(w.skip)return;WK_KEYS.forEach(function(k){var st=w.d[k]&&w.d[k].st;if(st)cnt[k][st]=(cnt[k][st]||0)+1})});
+    var sum=WK_KEYS.map(function(k){var c=cnt[k];return '<b>'+(k==='TECH'?'ฝ่ายการช่าง':'ฝ่ายสื่อสาร')+'</b> ตามเวลา '+(c['ตามเวลา']||0)+' · เลยกำหนด '+(c['เลยกำหนด']||0)+' · ไม่ได้ตรวจ '+(c['ไม่ได้ตรวจ']||0)}).join('<br>');
+    var cell=function(r){if(!r)return '';return wkChip(r.st)+(r.name?'<br>'+wkEsc(r.name)+'<small>'+wkEsc(wkT(r.at))+'</small>':'')+(r.result?'<small>'+wkEsc(r.result)+'</small>':'')+(r.note?'<small>หมายเหตุ: '+wkEsc(r.note)+'</small>':'')};
+    body.innerHTML='<p>'+sum+'</p><div class="tablebox"><table><thead><tr><th>สัปดาห์</th><th>ฝ่ายการช่าง<br><small>เก้าอี้ / Galley / ห้องน้ำ</small></th><th>ฝ่ายสื่อสาร<br><small>จอ Monitor</small></th></tr></thead><tbody>'+
+      res.weeks.map(function(w){return '<tr><td>'+wkEsc(w.label)+'</td>'+(w.skip?'<td colspan="2"><span class="chip">งดตรวจ</span>'+(w.skip.note?'<small>'+wkEsc(w.skip.note)+'</small>':'')+'<small>โดย '+wkEsc(w.skip.by)+'</small></td>':'<td>'+cell(w.d.TECH)+'</td><td>'+cell(w.d.COMM)+'</td>')+'</tr>'}).join('')+
+      '</tbody></table></div><p>เวลาทั้งหมดเป็นเวลาประเทศไทยจาก Google · ข้อมูลอยู่ในแท็บ "ตรวจประจำสัปดาห์" ของ Google Sheet</p>';
+  },function(){body.innerHTML='<p>ติดต่อ Google Sheet ไม่ได้</p>'});
+});
+$('wkHistClose').addEventListener('click',function(){hideDlg($('wkHist'))});
+
+/* ตั้งค่า (Admin ของเว็บนี้ / Admin หลัก): อีเมลผู้รับ, ฝ่ายของผู้ตรวจ, งดตรวจ · Apps Script ตรวจสิทธิ์ทุกครั้ง */
+var wkAdm=null;
+function wkSet(o,msg){return apiPost(Object.assign({action:'weekSet'},o)).then(function(res){
+  if(res&&res.ok){wkAdm=res;renderAdm();if(msg)toast(typeof msg==='function'?msg(res):msg);load()}else toast((res&&res.message)||'บันทึกไม่สำเร็จ',true);return res},function(){toast('ติดต่อ Google Sheet ไม่ได้',true)})}
+function renderAdm(){
+  var a=wkAdm,b=$('wkAdmBody');if(!a)return;
+  var order=a.groups.slice();a.emails.forEach(function(x){if(order.indexOf(x.group)<0)order.push(x.group)});
+  var em=a.emails.slice().sort(function(x,y){return order.indexOf(x.group)-order.indexOf(y.group)});
+  var mode=function(x){return '<select data-mode="'+wkEsc(x.email)+'"><option'+(x.mode==='ถึง'?' selected':'')+'>ถึง</option><option'+(x.mode==='สำเนา'?' selected':'')+'>สำเนา</option></select>'};
+  var nTo=em.filter(function(x){return x.mode==='ถึง'}).length;
+  var h='<section><h4>อีเมลผู้รับ ('+em.length+')</h4><p>ส่งจาก '+wkEsc(a.sender)+' · ศุกร์ 08:00 น. เตือน (ถ้ายังมีฝ่ายไม่ยืนยัน) · ศุกร์ 12:05 น. สรุปผล · ยืนยันหลัง 12:00 น. แจ้งทันที (ภายใน 5 นาที)</p>'+
+    (em.length&&!nTo?'<p style="color:var(--bad)">ยังไม่มีผู้รับแบบ "ถึง" ระบบจะส่ง "ถึง" ทุกคนแทน</p>':'')+
+    '<div class="tablebox"><table><thead><tr><th>กลุ่ม</th><th>ส่งแบบ</th><th>อีเมล</th><th></th></tr></thead><tbody>'+
+    (em.length?em.map(function(x){return '<tr><td>'+wkEsc(x.group)+'</td><td>'+mode(x)+'</td><td>'+wkEsc(x.email)+'</td><td><button class="btn danger" type="button" data-del="'+wkEsc(x.email)+'">ลบ</button></td></tr>'}).join(''):'<tr><td colspan="4">ยังไม่มีอีเมลผู้รับ</td></tr>')+
+    '</tbody></table></div></section>'+
+    '<section><h4>เพิ่มอีเมล</h4><div class="wkform"><input id="wkGrp" list="wkGrps" placeholder="กลุ่ม เช่น ผบช.ฝูง" maxlength="40"><datalist id="wkGrps">'+a.groups.map(function(g){return '<option value="'+wkEsc(g)+'">'}).join('')+'</datalist>'+
+    '<select id="wkMode"><option>สำเนา</option><option>ถึง</option></select><textarea id="wkMails" placeholder="name@gmail.com (ใส่หลายอีเมลได้ คั่นด้วยเว้นวรรค จุลภาค หรือขึ้นบรรทัดใหม่)"></textarea><button class="btn pri" id="wkAdd" type="button">เพิ่ม</button></div>'+
+    '<p style="margin-top:8px"><button class="lnk" id="wkTest" type="button">ส่งอีเมลทดสอบถึงทุกคนในรายการ</button> (ส่งภายใน 5 นาที)</p></section>';
+  var mem=a.members.slice().sort(function(x,y){return (x.dept?0:1)-(y.dept?0:1)||String(x.name).localeCompare(String(y.name),'th')});
+  var dsel=function(m){return '<select data-user="'+wkEsc(m.username)+'"><option value="">— ไม่อยู่ในฝ่ายผู้ตรวจ —</option><option value="TECH"'+(m.dept==='TECH'?' selected':'')+'>ฝ่ายการช่าง</option><option value="COMM"'+(m.dept==='COMM'?' selected':'')+'>ฝ่ายสื่อสาร</option></select>'};
+  h+='<section><h4>ฝ่ายของผู้ตรวจ</h4><p>รายชื่อคนที่เคยเข้าเว็บนี้ เลือกฝ่ายให้คนที่ต้องกดยืนยัน (ต้องเป็น Editor หรือ Admin ในเว็บนี้) ถ้าไม่เห็นชื่อ ให้คนนั้นเข้าเว็บนี้ก่อน 1 ครั้ง</p>'+
+    '<div class="tablebox"><table><thead><tr><th>ชื่อ-สกุล</th><th>Username</th><th>Role</th><th>เข้าใช้ล่าสุด</th><th>ฝ่าย</th></tr></thead><tbody>'+
+    (mem.length?mem.map(function(m){return '<tr><td>'+wkEsc(m.name)+'</td><td>'+wkEsc(m.username)+'</td><td>'+wkEsc(m.role)+(m.dept&&m.role==='Viewer'?'<small style="color:var(--bad)">Viewer กดยืนยันไม่ได้</small>':'')+'</td><td>'+wkEsc(m.seen?wkT(m.seen):'')+'</td><td>'+dsel(m)+'</td></tr>'}).join(''):'<tr><td colspan="5">ยังไม่มีรายชื่อ</td></tr>')+
+    '</tbody></table></div></section>';
+  var opts='';for(var i=0;i<8;i++){var k=new Date(Date.parse(a.current+'T00:00:00Z')+i*7*864e5).toISOString().slice(0,10);if(!a.skips.some(function(s){return s.key===k}))opts+='<option value="'+k+'">'+wkKeyLabel(k)+(i===0?' (สัปดาห์นี้)':'')+'</option>'}
+  h+='<section><h4>งดตรวจ (เช่น วันศุกร์ตรงกับวันหยุด)</h4><p>สัปดาห์ที่งดตรวจ จะไม่มีปุ่มยืนยัน ไม่ส่งอีเมลเตือน/สรุป และไม่ลงว่าไม่ได้ตรวจ</p>'+
+    (a.skips.length?'<div class="tablebox"><table><tbody>'+a.skips.map(function(s){return '<tr><td>'+wkEsc(s.label)+'</td><td>'+wkEsc(s.note||'')+'<small>โดย '+wkEsc(s.by)+'</small></td><td><button class="btn" type="button" data-unskip="'+s.key+'">ยกเลิกงดตรวจ</button></td></tr>'}).join('')+'</tbody></table></div>':'')+
+    '<div class="wkform" style="margin-top:8px"><select id="wkSkipWk">'+opts+'</select><input id="wkSkipNote" placeholder="เหตุผล เช่น วันหยุดราชการ" maxlength="200"><button class="btn" id="wkSkip" type="button">งดตรวจสัปดาห์นี้</button></div></section>';
+  b.innerHTML=h;
+}
+$('wkAdmBtn').addEventListener('click',function(){
+  var b=$('wkAdmBody');b.innerHTML='<p>กำลังโหลด…</p>';showDlg($('wkAdm'));
+  apiPost({action:'weekAdmin'}).then(function(res){if(res&&res.ok){wkAdm=res;renderAdm()}else b.innerHTML='<p>'+wkEsc((res&&res.message)||'โหลดไม่สำเร็จ')+'</p>'},function(){b.innerHTML='<p>ติดต่อ Google Sheet ไม่ได้</p>'});
+});
+$('wkAdmClose').addEventListener('click',function(){hideDlg($('wkAdm'))});
+$('wkAdmBody').addEventListener('click',function(e){var t=e.target;if(!(t instanceof HTMLElement))return;
+  if(t.dataset.del){var m=t.dataset.del;ask('ลบอีเมล','ลบ '+m+' ออกจากรายชื่อผู้รับ','ลบ',function(){wkSet({op:'delEmail',email:m},'ลบ '+m+' แล้ว')});return}
+  if(t.dataset.unskip){wkSet({op:'unskip',week:t.dataset.unskip},'ยกเลิกงดตรวจแล้ว');return}
+  if(t.id==='wkAdd'){var g=$('wkGrp').value.trim(),ms=$('wkMails').value.trim();if(!g||!ms){toast('ใส่ชื่อกลุ่มและอีเมล',true);return}
+    t.disabled=true;wkSet({op:'addEmail',group:g,mode:$('wkMode').value,emails:ms},function(r){return 'เพิ่ม '+r.added+' อีเมล'+(r.dup&&r.dup.length?' · มีอยู่แล้ว: '+r.dup.join(', '):'')}).then(function(){t.disabled=false});return}
+  if(t.id==='wkTest'){wkSet({op:'testMail'},'รอส่งอีเมลทดสอบ (ภายใน 5 นาที)');return}
+  if(t.id==='wkSkip'){var k=$('wkSkipWk').value;if(!k)return;wkSet({op:'skip',week:k,note:$('wkSkipNote').value.trim()},'งดตรวจ '+wkKeyLabel(k)+' แล้ว')}
+});
+$('wkAdmBody').addEventListener('change',function(e){var t=e.target;if(!(t instanceof HTMLSelectElement))return;
+  if(t.dataset.user!==undefined){wkSet({op:'setDept',username:t.dataset.user,dept:t.value},'บันทึกฝ่ายแล้ว')}
+  else if(t.dataset.mode){wkSet({op:'setMode',email:t.dataset.mode,mode:t.value},'บันทึกแล้ว')}
+});
+
 function hideGate(){$('gate').hidden=true;$('app').hidden=false}
 $('gateBtn').addEventListener('click',function(){if(AUTH)location.href=AUTH.loginUrl().split('?')[0]});
 var loading=false;
@@ -1575,7 +1776,7 @@ function load(){
     if(!eqServer&&canWrite){var nt=$('notice');nt.hidden=false;nt.textContent='Apps Script ใน Google Sheet ยังเป็นรุ่นเดิม: แก้สภาพ Galley และห้องน้ำบนหน้านี้ได้ แต่ยัง SAVE ส่วนนี้ไม่ได้ ผู้ดูแลต้องวางโค้ด apps-script/Code.gs ใหม่แล้ว Deploy เวอร์ชันใหม่ (ดู README)'}
     else if(eqServer&&canWrite)$('notice').hidden=true;
     Object.keys(draft).forEach(function(id){if(!draftFields(id).length||draftDone(id))delete draft[id]});persistDraft();
-    render();
+    render();renderWeek(res.week||null);
     $('sync').innerHTML='ข้อมูลจาก Google Sheet · อัปเดตอัตโนมัติทุก 30 วินาที · ล่าสุด <b>'+fmt(new Date().toISOString())+'</b>';
   }).catch(function(){$('sync').textContent='ดึงข้อมูลจาก Google Sheet ไม่ได้ จะลองใหม่อัตโนมัติ'})
   .then(function(){loading=false});
