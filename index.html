@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="build" content="20261217103215">
+<meta name="build" content="20261217104025">
 <title>STATUS SEAT PLAN A340</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
@@ -313,7 +313,7 @@ dialog.wide[open]{display:flex;flex-direction:column}
 .wkdone{width:46px;height:46px;margin:6px auto 4px;border-radius:50%;background:var(--ok);color:#fff;font-size:28px;font-weight:700;line-height:46px}
 .wkdone.bad{background:var(--bad)}
 .wksteps{display:flex;flex-direction:column;gap:4px;text-align:left;margin:0 auto 12px;width:max-content;max-width:100%;font-size:14px}
-.wksteps span{color:var(--muted)}.wksteps span.on{color:var(--ink);font-weight:700}.wksteps span.ok{color:var(--ok)}
+.wksteps span{color:var(--muted)}.wksteps span.on{color:var(--ink);font-weight:700}.wksteps span.ok{color:var(--ok)}.wksteps span.bad{color:var(--bad);font-weight:700}
 #wkBWarn{background:var(--warn-soft);border:1px solid var(--warn);border-radius:6px;padding:8px 10px;font-weight:700;font-size:14px;margin:0 0 12px}
 #wkBusy .acts{justify-content:center}
 @media (max-width:600px){.seg{padding:5px 6px;font-size:11px}.seg b{font-size:12px}}
@@ -673,7 +673,7 @@ dialog.wide[open]{display:flex;flex-direction:column}
   <p class="sub" id="wkDSub"></p>
   <dl class="wkinfo" id="wkInfo"></dl>
   <p id="wkHint"></p>
-  <p class="sub" style="margin:0 0 12px">หลังยืนยัน หน้านี้จะสร้าง PDF 2 ไฟล์ (ALL PAGES และ SUMMARY 4 PAGES) เพื่อแนบไปกับอีเมล ใช้เวลาประมาณ 10–20 วินาที อย่าเพิ่งปิดหน้า</p>
+  <p class="sub" style="margin:0 0 12px">กดยืนยันแล้ว หน้านี้จะสร้าง PDF 2 ไฟล์ (ALL PAGES และ SUMMARY 4 PAGES) สำหรับแนบอีเมลก่อน ใช้เวลาประมาณ 10–20 วินาที การยืนยันจะบันทึกเมื่อ PDF เสร็จ โดยใช้เวลาที่กดปุ่ม ถ้า PDF ไม่สำเร็จ จะไม่บันทึก</p>
   <fieldset><legend><label for="wkNote">หมายเหตุ (ถ้ามี)</label></legend><textarea id="wkNote" maxlength="300" placeholder="เช่น ตรวจครบทุกแถว, รออะไหล่จอแถว 31"></textarea></fieldset>
   <p class="err" id="wkDErr" hidden></p>
   <div class="acts"><button class="btn" id="wkDNo" type="button">ยกเลิก</button><button class="btn pri" id="wkDYes" type="button">ยืนยันการตรวจ</button></div>
@@ -682,10 +682,10 @@ dialog.wide[open]{display:flex;flex-direction:column}
 <dialog id="wkBusy" class="small" aria-live="polite">
   <div id="wkBIcon" class="wkspin" aria-hidden="true"></div>
   <h3 id="wkBT">กำลังสร้าง PDF แนบอีเมล</h3>
-  <div class="wksteps"><span id="wkBS1">1. EXPORT TO PDF ALL PAGES</span><span id="wkBS2">2. EXPORT PDF SUMMARY 4 PAGES</span></div>
+  <div class="wksteps"><span id="wkBS1"></span><span id="wkBS2"></span><span id="wkBS3"></span></div>
   <p id="wkBWarn">อย่าเพิ่งปิดหน้านี้ หรือสลับไปแอปอื่น<br>ใช้เวลาประมาณ 10–20 วินาที</p>
   <p class="sub" id="wkBMsg" hidden></p>
-  <div class="acts"><button class="btn pri" id="wkBOk" type="button" hidden>ปิด</button></div>
+  <div class="acts"><button class="btn" id="wkBCancel" type="button" hidden>ยกเลิก</button><button class="btn pri" id="wkBRetry" type="button" hidden>ลองใหม่</button><button class="btn pri" id="wkBOk" type="button" hidden>ปิด</button></div>
 </dialog>
 
 <dialog id="wkHist" class="wide">
@@ -1729,8 +1729,8 @@ function wkOpenConfirm(k){
 $('wkDNo').addEventListener('click',function(){hideDlg($('wkDlg'))});
 $('wkDYes').addEventListener('click',function(){
   var b=$('wkDYes');if(b.disabled)return;b.disabled=true;b.textContent='กำลังบันทึก…';
-  apiPost({action:'weekConfirm',dept:wkDept,note:$('wkNote').value.trim()}).then(function(res){
-    if(res&&res.ok){hideDlg($('wkDlg'));toast('ยืนยันแล้ว · '+res.status+' · '+res.result);load().then(function(){setTimeout(wkMakePdfs,1500)})}
+  apiPost({action:'weekConfirm',stage:'start',dept:wkDept,note:$('wkNote').value.trim()}).then(function(res){
+    if(res&&res.ok){hideDlg($('wkDlg'));wkRun('confirm',res)}
     else{var e=$('wkDErr');e.hidden=false;e.textContent=(res&&res.message)||(res&&res.error==='forbidden'?'บัญชีนี้มีสิทธิ์ดูอย่างเดียว (Viewer) กดยืนยันไม่ได้':'ยืนยันไม่สำเร็จ ลองอีกครั้ง');if(res&&(res.error==='done'||res.error==='week_skip'))load()}
   },function(){var e=$('wkDErr');e.hidden=false;e.textContent='ติดต่อ Google Sheet ไม่ได้ ลองอีกครั้ง'})
   .then(function(){b.disabled=false;b.textContent='ยืนยันการตรวจ'});
@@ -1739,22 +1739,42 @@ $('wkDYes').addEventListener('click',function(){
 /* PDF แนบอีเมล: หลังกดยืนยัน หน้านี้สร้าง ALL PAGES และ SUMMARY 4 PAGES จากข้อมูล SAVE ล่าสุด แล้วส่งไปเก็บ (Apps Script รับเฉพาะจากคนที่เพิ่งยืนยัน) */
 var wkPdfBusy=false;
 function wkB64(buf){var b=new Uint8Array(buf),s='',k=0x8000;for(var i=0;i<b.length;i+=k)s+=String.fromCharCode.apply(null,b.subarray(i,i+k));return btoa(s)}
-function wkBusyStep(n){[1,2].forEach(function(i){var e=$('wkBS'+i);e.className=i<n?'ok':i===n?'on':'';e.textContent=(i<n?'✓ ':(i===n?'⏳ ':''))+i+'. '+(i===1?'EXPORT TO PDF ALL PAGES':'EXPORT PDF SUMMARY 4 PAGES')})}
-function wkBusyEnd(ok,manual){
-  $('wkBIcon').className=ok?'wkdone':'wkdone bad';$('wkBIcon').textContent=ok?'✓':'!';
-  $('wkBT').textContent=ok?'PDF พร้อมแล้ว':'สร้าง PDF ไม่สำเร็จ';$('wkBWarn').hidden=true;if(ok)wkBusyStep(3);
-  var m=$('wkBMsg');m.hidden=false;m.textContent=ok?(manual?'อีเมลนอกรอบจะส่งภายใน 5 นาที พร้อม PDF 2 ไฟล์นี้ ปิดหน้านี้ได้แล้ว':'อีเมลจะแนบ PDF 2 ไฟล์นี้ ปิดหน้านี้ได้แล้ว')
-    :(manual?'อีเมลนอกรอบยังส่งตามปกติภายใน 10 นาที โดยแนบ PDF ล่าสุดที่มีแทน':'การยืนยันการตรวจบันทึกแล้ว อีเมลจะแนบ PDF ล่าสุดที่มีแทน');
-  $('wkBOk').hidden=false;$('wkBOk').focus()}
+/* หน้าต่างกลางจอ: สร้าง PDF 2 ไฟล์ → บันทึกการยืนยัน (mode confirm) หรือ ส่งคำขออีเมลนอกรอบ (mode manual)
+   ไม่สำเร็จขั้นใด = ไม่บันทึก ไม่ส่ง และมีปุ่ม ลองใหม่ / ยกเลิก (ผู้ใช้สั่ง 17 ธ.ค.) */
+var wkMode='',wkInfo=null;
+var wkStepN=1;
+function wkBusyStep(n){wkStepN=n;var L=['EXPORT TO PDF ALL PAGES','EXPORT PDF SUMMARY 4 PAGES',wkMode==='confirm'?'บันทึกการยืนยันการตรวจ':'ส่งคำขออีเมลนอกรอบ'];
+  [1,2,3].forEach(function(i){var e=$('wkBS'+i);e.className=i<n?'ok':i===n?'on':'';e.textContent=(i<n?'✓ ':(i===n?'⏳ ':''))+i+'. '+L[i-1]})}
+function wkBusyShow(state,title,msg){
+  var ic=$('wkBIcon');ic.className=state==='run'?'wkspin':state==='ok'?'wkdone':'wkdone bad';ic.textContent=state==='run'?'':state==='ok'?'✓':'!';
+  $('wkBT').textContent=title;$('wkBWarn').hidden=state!=='run';
+  var m=$('wkBMsg');m.hidden=!msg;m.textContent=msg||'';
+  $('wkBOk').hidden=state==='run'||state==='fail';$('wkBRetry').hidden=$('wkBCancel').hidden=state!=='fail';
+  if(state==='ok')$('wkBOk').focus();if(state==='fail')$('wkBRetry').focus()}
 $('wkBOk').addEventListener('click',function(){hideDlg($('wkBusy'))});
-$('wkBusy').addEventListener('cancel',function(e){if(wkPdfBusy)e.preventDefault()});   /* Esc does not close it while the PDFs are made */
-function wkMakePdfs(manual){
-  if(wkPdfBusy)return;wkPdfBusy=true;
-  var up=function(kind){return function(name,buf){return apiPost({action:'weekPdf',kind:kind,filename:name,data:wkB64(buf)}).then(function(r){if(!r||!r.ok)throw new Error((r&&r.message)||'upload')})}};
-  $('wkBIcon').className='wkspin';$('wkBIcon').textContent='';$('wkBT').textContent='กำลังสร้าง PDF แนบอีเมล';$('wkBWarn').hidden=false;$('wkBMsg').hidden=true;$('wkBOk').hidden=true;wkBusyStep(1);
-  showDlg($('wkBusy'));
-  exportPdf(up('ALL')).then(function(){wkBusyStep(2);return exportPdf2(up('SUM'))})
-  .then(function(){wkPdfBusy=false;wkBusyEnd(true,manual)},function(){wkPdfBusy=false;wkBusyEnd(false,manual)});
+$('wkBRetry').addEventListener('click',function(){wkRun(wkMode,wkInfo)});
+$('wkBCancel').addEventListener('click',function(){
+  var b=$('wkBCancel');b.disabled=true;
+  (wkMode==='confirm'?apiPost({action:'weekConfirm',stage:'cancel'}):apiPost({action:'weekSet',op:'sendCancel'})).catch(function(){})
+  .then(function(){b.disabled=false;hideDlg($('wkBusy'));toast(wkMode==='confirm'?'ยกเลิกแล้ว การยืนยันการตรวจยังไม่ถูกบันทึก':'ยกเลิกแล้ว อีเมลนอกรอบไม่ถูกส่ง');load();if($('wkAdm').open)apiPost({action:'weekAdmin'}).then(function(r){if(r&&r.ok){wkAdm=r;renderAdm()}})})});
+$('wkBusy').addEventListener('cancel',function(e){e.preventDefault()});   /* Esc does not close it: the buttons do */
+function wkRun(mode,info){
+  if(wkPdfBusy)return;wkPdfBusy=true;wkMode=mode;wkInfo=info;
+  var up=function(kind){return function(name,buf){return apiPost({action:'weekPdf',kind:kind,filename:name,data:wkB64(buf)}).then(function(r){if(!r||!r.ok){var e=new Error((r&&r.message)||'upload');e.res=r;throw e}})}};
+  wkBusyShow('run',mode==='confirm'?'กำลังยืนยันการตรวจ':'กำลังเตรียมอีเมลนอกรอบ','');wkBusyStep(1);
+  if(!$('wkBusy').open)showDlg($('wkBusy'));
+  var fail=function(e){wkPdfBusy=false;var r=e&&e.res,m=(r&&r.message)||'';
+    if(r&&(r.error==='expired'||r.error==='done'||r.error==='week_skip')){wkBusyShow('ok',mode==='confirm'?'ยังไม่ได้บันทึกการยืนยัน':'อีเมลนอกรอบไม่ถูกส่ง',m);$('wkBIcon').className='wkdone bad';$('wkBIcon').textContent='!';load();return}
+    var se=$('wkBS'+wkStepN);if(se){se.className='bad';se.textContent=se.textContent.replace(/^⏳ /,'✗ ')}
+    wkBusyShow('fail',mode==='confirm'?'สร้าง PDF ไม่สำเร็จ ยังไม่ได้บันทึกการยืนยัน':'สร้าง PDF ไม่สำเร็จ อีเมลนอกรอบยังไม่ถูกส่ง',
+      (m?m+' · ':'')+'กด "ลองใหม่" เพื่อสร้าง PDF อีกครั้ง หรือ "ยกเลิก"'+(mode==='confirm'?' (ไม่บันทึกการยืนยัน)':' (ไม่ส่งอีเมล)'))};
+  exportPdf(up('ALL')).then(function(v){if(v===false)throw new Error('busy');wkBusyStep(2);return exportPdf2(up('SUM'))})
+  .then(function(v){if(v===false)throw new Error('busy');wkBusyStep(3);
+    return (mode==='confirm'?apiPost({action:'weekConfirm',stage:'finish'}):apiPost({action:'weekSet',op:'sendReady'})).then(function(r){if(!r||!r.ok){var e=new Error((r&&r.message)||'finish');e.res=r;throw e}return r})})
+  .then(function(r){wkPdfBusy=false;wkBusyStep(4);
+    if(mode==='confirm')wkBusyShow('ok','ยืนยันแล้ว · '+r.status,r.result+' · บันทึกเวลา '+wkT(r.at)+' · PDF 2 ไฟล์พร้อมแนบอีเมล ปิดหน้านี้ได้แล้ว');
+    else{wkBusyShow('ok','PDF พร้อมแล้ว','อีเมลนอกรอบจะส่งภายใน 5 นาที พร้อม PDF 2 ไฟล์นี้ ปิดหน้านี้ได้แล้ว');wkAdm=r;if($('wkAdm').open)renderAdm()}
+    load()},fail);
 }
 window.addEventListener('beforeunload',function(e){if(wkPdfBusy){e.preventDefault();e.returnValue=''}});
 
@@ -1787,7 +1807,7 @@ function renderAdm(){
   var mode=function(x){return '<select data-mode="'+wkEsc(x.email)+'"><option'+(x.mode==='ถึง'?' selected':'')+'>ถึง</option><option'+(x.mode==='สำเนา'?' selected':'')+'>สำเนา</option></select>'};
   var nTo=em.filter(function(x){return x.mode==='ถึง'}).length;
   var h='<section><h4>ส่งอีเมลนอกรอบ</h4><p>ส่งสถานะของสัปดาห์นี้และรายการที่แก้ไขตอนนี้เลย ถึงทุกคนในรายชื่อด้านล่าง ('+em.length+' อีเมล) แบบเดียวกับอีเมลสรุป ระบบส่งภายใน 5 นาที</p>'+
-    (a.manual?'<p style="color:var(--ink);background:var(--warn-soft);border:1px solid var(--warn);border-radius:6px;padding:6px 10px">มีคำขอรอส่งอยู่ (โดย '+wkEsc(a.manual.by)+' · '+wkEsc(wkT(new Date(a.manual.at).toISOString()))+') ระบบจะส่งภายใน 5 นาที</p>':
+    (a.manual?'<p style="color:var(--ink);background:var(--warn-soft);border:1px solid var(--warn);border-radius:6px;padding:6px 10px">มีคำขอรออยู่ (โดย '+wkEsc(a.manual.by)+' · '+wkEsc(wkT(new Date(a.manual.at).toISOString()))+') '+(a.manual.ready?'ระบบจะส่งภายใน 5 นาที':'รอ PDF ใหม่จากหน้าเว็บของผู้ขอ ถ้าไม่ได้ภายใน 30 นาที จะยกเลิกเอง ไม่ส่ง')+' <button class="btn" id="wkManCancel" type="button">ยกเลิกคำขอ</button></p>':
     '<div class="wkform"><textarea id="wkManNote" maxlength="500" placeholder="ข้อความถึงผู้รับ (ไม่ใส่ก็ได้) เช่น ขอให้ฝ่ายสื่อสารเร่งตรวจจอแถว 31"></textarea></div>'+
     '<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px"><input type="checkbox" id="wkManPdf" checked> สร้าง PDF ใหม่จากข้อมูลตอนนี้แนบไปด้วย (หน้านี้ใช้เวลาประมาณ 10–20 วินาที ถ้าไม่เลือกจะแนบ PDF ล่าสุดที่มี)</label>'+
     '<p style="margin-top:8px"><button class="btn pri" id="wkMan" type="button">ส่งอีเมลตอนนี้</button></p>')+
@@ -1825,7 +1845,8 @@ $('wkAdmBody').addEventListener('click',function(e){var t=e.target;if(!(t instan
     t.disabled=true;wkSet({op:'addEmail',group:g,mode:$('wkMode').value,emails:ms},function(r){return 'เพิ่ม '+r.added+' อีเมล'+(r.dup&&r.dup.length?' · มีอยู่แล้ว: '+r.dup.join(', '):'')}).then(function(){t.disabled=false});return}
   if(t.id==='wkMan'){var note=$('wkManNote').value.trim(),fresh=$('wkManPdf').checked,n=wkAdm.emails.length;
     ask('ส่งอีเมลนอกรอบ','ส่งสถานะการตรวจประจำสัปดาห์ถึง '+n+' อีเมลตอนนี้'+(fresh?' พร้อมสร้าง PDF ใหม่':' พร้อม PDF ล่าสุดที่มี'),'ส่งอีเมล',function(){
-      wkSet({op:'sendNow',note:note,fresh:fresh},fresh?'รับคำขอแล้ว กำลังสร้าง PDF…':'รับคำขอแล้ว ระบบจะส่งภายใน 5 นาที').then(function(r){if(r&&r.ok&&fresh)wkMakePdfs(true)})});return}
+      wkSet({op:'sendNow',note:note,fresh:fresh},fresh?'':'รับคำขอแล้ว ระบบจะส่งภายใน 5 นาที').then(function(r){if(r&&r.ok&&fresh)wkRun('manual',null)})});return}
+  if(t.id==='wkManCancel'){ask('ยกเลิกอีเมลนอกรอบ','ยกเลิกคำขอส่งอีเมลที่รออยู่ อีเมลจะไม่ถูกส่ง','ยกเลิกคำขอ',function(){wkSet({op:'sendCancel'},'ยกเลิกแล้ว อีเมลนอกรอบไม่ถูกส่ง')});return}
   if(t.id==='wkTest'){wkSet({op:'testMail'},'รอส่งอีเมลทดสอบ (ภายใน 5 นาที)');return}
   if(t.id==='wkSkip'){var k=$('wkSkipWk').value;if(!k)return;wkSet({op:'skip',week:k,note:$('wkSkipNote').value.trim()},'งดตรวจ '+wkKeyLabel(k)+' แล้ว')}
 });
