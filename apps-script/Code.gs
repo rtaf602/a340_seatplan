@@ -996,6 +996,43 @@ function wkSend_(ss, subject, lines) {
 }
 function wkCount_(st) { return DEPT_KEYS.filter(function (d) { const r = st.d[d]; return r && (r.st === WK_ST.ON || r.st === WK_ST.LATE); }).length; }
 function wkSubject_(head, key, st) { return '[A340] ' + head + ' ' + wkLabel_(key) + ' – ยืนยัน ' + wkCount_(st) + '/' + DEPT_KEYS.length + ' ฝ่าย ' + WK.SUBJECT_TAIL; }
+/** รายการที่แก้ไขของแต่ละฝ่ายในช่วง from..to (จากแท็บ ประวัติการแก้ไข)
+    รายการเดียวกันแก้หลายครั้งรวมเป็นหนึ่งบรรทัด: ค่าแรกสุด → ค่าล่าสุด และคนที่แก้ครั้งล่าสุด */
+function wkChanges_(ss, from, to) {
+  const mon = wkMonSeats_(buildMap_(ss.getSheetByName(MAP_SHEET))), out = { TECH: [], COMM: [] }, idx = { TECH: {}, COMM: {} };
+  const log = ss.getSheetByName(LOG_SHEET), n = log.getLastRow();
+  (n > 1 ? log.getRange(2, 1, n - 1, 7).getValues() : []).forEach(function (r) {   // with the old and new values (columns F, G)
+    if (String(r[1]) === 'ค่าเริ่มต้น') return;
+    const t = wkMs_(r[0]);
+    if (!t || t < from || t > to) return;
+    const label = String(r[3]), field = String(r[4]);
+    wkDeptsOf_(label, field, mon).forEach(function (d) {
+      let it = idx[d][label];
+      if (!it) { it = idx[d][label] = { label: label, f: {}, order: [], by: '', at: 0 }; out[d].push(it); }
+      if (!it.f[field]) { it.f[field] = { from: String(r[5]), to: String(r[6]) }; it.order.push(field); } else it.f[field].to = String(r[6]);
+      it.by = (r[2] && r[2] !== '-') ? String(r[2]) : String(r[1] || '');
+      it.at = t;
+    });
+  });
+  return out;
+}
+const WK_MAX_LINES = 30;
+const TH_DAY_S = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+function wkShortTime_(t) { const d = new Date(t + BKK_MS), p = function (n) { return ('0' + n).slice(-2); }; return TH_DAY_S[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + TH_MON[d.getUTCMonth()] + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()); }
+function wkItemName_(label) { return /^(\d+[A-K])$/.test(label) ? 'ที่นั่ง ' + label : label; }
+/** บรรทัดรายละเอียดการแก้ไขใต้ชื่อฝ่าย */
+function wkChangeTexts_(list) {
+  if (!list || !list.length) return ['ไม่มีการแก้ไขในสัปดาห์นี้'];
+  const lines = list.slice(0, WK_MAX_LINES).map(function (it) {
+    const parts = it.order.filter(function (f) { return it.f[f].from !== it.f[f].to; }).map(function (f) {
+      const x = it.f[f];
+      return f === 'หมายเหตุ' ? 'หมายเหตุ "' + (x.from || '-') + '" → "' + (x.to || '-') + '"' : f + ' ' + (x.from || '-') + ' → ' + (x.to || '-');
+    });
+    return wkItemName_(it.label) + ': ' + (parts.length ? parts.join(' · ') : 'แก้แล้วกลับเป็นค่าเดิม') + ' (' + it.by + ', ' + wkShortTime_(it.at) + ')';
+  });
+  if (list.length > WK_MAX_LINES) lines.push('และอีก ' + (list.length - WK_MAX_LINES) + ' รายการ ดูในเว็บ');
+  return lines;
+}
 /** หนึ่งบรรทัดต่อฝ่าย ทั้งแบบอีเมล HTML และข้อความล้วน */
 function wkDeptLine_(d, r, key, now) {
   const head = DEPTS[d].th + ' (' + DEPTS[d].area + '): ';
@@ -1009,8 +1046,16 @@ function wkDeptLine_(d, r, key, now) {
   }
   return { text: mark + ' ' + head + txt, html: '<p style="margin:0 0 8px">' + mark + ' <b>' + wkEsc_(head) + '</b><span style="color:' + color + '">' + wkEsc_(txt) + '</span></p>' };
 }
-function wkMailBody_(intro, key, st, now) {
-  return [intro].concat(DEPT_KEYS.map(function (d) { return wkDeptLine_(d, st.d[d], key, now); }));
+/** ฝ่ายหนึ่ง: บรรทัดสถานะ แล้วตามด้วยรายการที่แก้ไขในสัปดาห์ */
+function wkDeptBlock_(d, r, key, now, changes) {
+  const l = wkDeptLine_(d, r, key, now), ch = wkChangeTexts_(changes && changes[d]);
+  return {
+    text: l.text + '\n' + ch.map(function (x) { return '   • ' + x; }).join('\n'),
+    html: l.html.replace(/<\/p>$/, '') + '</p><ul style="margin:-4px 0 12px 18px;padding:0;color:#333;font-size:13px">' + ch.map(function (x) { return '<li>' + wkEsc_(x) + '</li>'; }).join('') + '</ul>'
+  };
+}
+function wkMailBody_(intro, key, st, now, changes) {
+  return [intro, 'รายการที่แก้ไขในสัปดาห์ (ตั้งแต่ ' + wkTime_(wkFrom_(key)) + '):'].concat(DEPT_KEYS.map(function (d) { return wkDeptBlock_(d, st.d[d], key, now, changes); }));
 }
 
 /** ตัวตั้งเวลาทุก 5 นาที (สร้างโดย setupWeekly) */
@@ -1028,7 +1073,7 @@ function weeklyTick() {
       const st = wkState_(wkRows_(S()), key);
       if (!st.skip && wkCount_(st) < DEPT_KEYS.length) {
         wkSend_(S(), wkSubject_('แจ้งเตือนการตรวจประจำสัปดาห์ ภายใน 12:00 น.', key, st),
-          wkMailBody_('แจ้งเตือน: ตรวจสภาพเก้าอี้ จอมอนิเตอร์ Galley และห้องน้ำ ประจำสัปดาห์ ' + wkLabel_(key) + ' และกดยืนยันบนหน้าเว็บภายใน 12:00 น.', key, st, now));
+          wkMailBody_('แจ้งเตือน: ตรวจสภาพเก้าอี้ จอมอนิเตอร์ Galley และห้องน้ำ ประจำสัปดาห์ ' + wkLabel_(key) + ' และกดยืนยันบนหน้าเว็บภายใน 12:00 น.', key, st, now, wkChanges_(S(), wkFrom_(key), now)));
       }
       sent.remind = key; p.setProperty('wk:sent', JSON.stringify(sent));
     }
@@ -1036,7 +1081,7 @@ function weeklyTick() {
       const st = wkState_(wkRows_(S()), key);
       if (!st.skip) {
         wkSend_(S(), wkSubject_('สรุปผลการตรวจประจำสัปดาห์', key, st),
-          wkMailBody_('สรุปผลการตรวจประจำสัปดาห์ ' + wkLabel_(key) + ' (กำหนดยืนยันภายใน 12:00 น.)', key, st, now));
+          wkMailBody_('สรุปผลการตรวจประจำสัปดาห์ ' + wkLabel_(key) + ' (กำหนดยืนยันภายใน 12:00 น.)', key, st, now, wkChanges_(S(), wkFrom_(key), now)));
       }
       sent.summary = key; p.setProperty('wk:sent', JSON.stringify(sent));
     }
@@ -1045,7 +1090,7 @@ function weeklyTick() {
       rows.filter(function (r) { return r.mail === 'รอส่ง'; }).forEach(function (r) {
         const st = wkState_(rows, r.week), d = deptKey_(r.dept);
         const ok = wkSend_(S(), wkSubject_('ยืนยันการตรวจหลังกำหนด ' + r.dept, r.week, st),
-          [r.dept + ' ยืนยันการตรวจประจำสัปดาห์ ' + wkLabel_(r.week) + ' แล้ว แต่เลยกำหนด 12:00 น.', wkDeptLine_(d, r, r.week, now)]);
+          [r.dept + ' ยืนยันการตรวจประจำสัปดาห์ ' + wkLabel_(r.week) + ' แล้ว แต่เลยกำหนด 12:00 น.', 'รายการที่แก้ไขในสัปดาห์ (ตั้งแต่ ' + wkTime_(wkFrom_(r.week)) + '):', wkDeptBlock_(d, r, r.week, now, wkChanges_(S(), wkFrom_(r.week), r.at))]);
         sh.getRange(r.row, 10).setValue(ok ? 'ส่งแล้ว ' + wkTime_(Date.now()) : 'ไม่ได้ส่ง (ยังไม่มีอีเมลผู้รับ)');
       });
       p.deleteProperty('wk:late');
