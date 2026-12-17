@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="build" content="20261217101832">
+<meta name="build" content="20261217102941">
 <title>STATUS SEAT PLAN A340</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
@@ -1074,7 +1074,7 @@ function setReadOnly(msg){canWrite=false;$('app').classList.add('ro');$('dSave')
   var n=$('notice');n.hidden=false;n.textContent=msg;renderTools()}
 
 var toastT=null;
-function toast(msg,bad){var t=$('toast');t.textContent=msg;t.className='toast show'+(bad?' bad':'');clearTimeout(toastT);toastT=setTimeout(function(){t.className='toast'},4000)}
+function toast(msg,bad){var t=$('toast'),dl=[].slice.call(document.querySelectorAll('dialog[open]')).pop(),host=dl||document.body;if(t.parentNode!==host)host.appendChild(t); /* an open dialog sits above the page: the message goes into it, or it is hidden behind */t.textContent=msg;t.className='toast show'+(bad?' bad':'');clearTimeout(toastT);toastT=setTimeout(function(){t.className='toast'},4000)}
 
 var who=$('inspector'); /* the name of the account (column ชื่อ-สกุล), filled in from the Apps Script on load */
 $('bOut').addEventListener('click',function(){if(pendingIds().length&&!confirm('มีรายการที่ยังไม่ SAVE จะออกจากระบบหรือไม่'))return;if(AUTH)AUTH.signOut('')});
