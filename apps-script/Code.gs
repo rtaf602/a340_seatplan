@@ -928,6 +928,7 @@ function weekConfirm_(body, who) {
     sh.getRange(r, 1, 1, WK.HEAD.length).setValues([[key, DEPTS[dept].th, late ? WK_ST.LATE : WK_ST.ON, new Date(at), who.name, who.username || '', result, n, note, late ? 'รอส่ง' : '-']]);
     sh.getRange(r, 4).setNumberFormat('dd/MM/yyyy HH:mm:ss');
     p.deleteProperty(tk);
+    wkKeepConf_(p, dept, at, who);
     if (late) p.setProperty('wk:late', '1');   // weeklyTick ส่งอีเมลแจ้งภายใน 5 นาที (มี PDF แล้ว)
     return { ok: true, stage: 'finish', status: late ? WK_ST.LATE : WK_ST.ON, result: result, at: new Date(at).toISOString() };
   } finally { lock.releaseLock(); }
@@ -1186,27 +1187,58 @@ function weekPdf_(body, who) {
   lock.waitLock(20000);
   try {
     const cur = JSON.parse(p.getProperty('wk:pdf') || '{}');
-    if (cur[kind] && cur[kind].id) { try { DriveApp.getFileById(cur[kind].id).setTrashed(true); } catch (x) { /* already gone */ } }
+    const old = cur[kind] && cur[kind].id;
     cur[kind] = { id: file.getId(), name: name, at: now, by: who.name, user: who.username || '', week: key, why: mine ? 'กดยืนยันการตรวจ' : 'สั่งส่งอีเมลนอกรอบ' };
     p.setProperty('wk:pdf', JSON.stringify(cur));
+    wkTrash_(p, [old]);
     exportLine_(SpreadsheetApp.getActive(), who, WK_PDF_KINDS[kind], name);
   } finally { lock.releaseLock(); }
   return { ok: true };
 }
-/** ไฟล์ PDF ล่าสุดที่จะแนบ และข้อความบอกว่าเป็นข้อมูล ณ เมื่อไร */
-function wkAttach_() {
-  const cur = JSON.parse(PropertiesService.getScriptProperties().getProperty('wk:pdf') || '{}'), files = [];
-  let at = 0, by = '', why = '', bad = 0;
-  ['ALL', 'SUM'].forEach(function (k) {
-    const x = cur[k];
-    if (!x || !x.id) return;
-    try { files.push(DriveApp.getFileById(x.id).getBlob().setName(x.name)); if (x.at > at) { at = x.at; by = x.by; why = x.why || 'กดยืนยันการตรวจ'; } } catch (e) { bad++; }
+/** ไฟล์ใน Drive ที่ยังต้องเก็บ: PDF ล่าสุด (wk:pdf) และ PDF ของการยืนยันครั้งล่าสุดของแต่ละฝ่าย (wk:conf) */
+function wkKept_(p) {
+  const keep = {}, cur = JSON.parse(p.getProperty('wk:pdf') || '{}'), conf = JSON.parse(p.getProperty('wk:conf') || '{}');
+  ['ALL', 'SUM'].forEach(function (k) { if (cur[k] && cur[k].id) keep[cur[k].id] = 1; DEPT_KEYS.forEach(function (d) { const c = conf[d]; if (c && c[k] && c[k].id) keep[c[k].id] = 1; }); });
+  return keep;
+}
+function wkTrash_(p, ids) {
+  const keep = wkKept_(p);
+  ids.forEach(function (id) { if (id && !keep[id]) { try { DriveApp.getFileById(id).setTrashed(true); } catch (x) { /* already gone */ } } });
+}
+/** finish ของการยืนยัน: PDF 2 ไฟล์ที่เพิ่งส่งมา เป็นไฟล์ประจำการยืนยันครั้งล่าสุดของฝ่ายนั้น (อีเมลตามรอบใช้ไฟล์ชุดนี้) */
+function wkKeepConf_(p, dept, at, who) {
+  const cur = JSON.parse(p.getProperty('wk:pdf') || '{}'), conf = JSON.parse(p.getProperty('wk:conf') || '{}'), old = conf[dept] || {};
+  conf[dept] = { ALL: cur.ALL, SUM: cur.SUM, at: at, by: who.name };
+  p.setProperty('wk:conf', JSON.stringify(conf));
+  wkTrash_(p, [old.ALL && old.ALL.id, old.SUM && old.SUM.id]);
+}
+/** ไฟล์ที่จะแนบ และข้อความบอกว่าเป็นข้อมูล ณ เมื่อไร
+    src 'conf'   = จากการยืนยันครั้งล่าสุดของฝ่ายที่กดทีหลังสุด (อีเมลเตือน / สรุปตามรอบ)
+    src 'dept:X' = จากการยืนยันครั้งล่าสุดของฝ่าย X (อีเมลแจ้งเลยกำหนด)
+    src 'latest' = PDF ล่าสุดที่สร้าง (อีเมลนอกรอบ) */
+function wkAttach_(src) {
+  const p = PropertiesService.getScriptProperties();
+  let set = null, why = '';
+  if (src === 'latest') {
+    const cur = JSON.parse(p.getProperty('wk:pdf') || '{}');
+    if (cur.ALL || cur.SUM) { const x = (cur.ALL && (!cur.SUM || cur.ALL.at >= cur.SUM.at)) ? cur.ALL : cur.SUM; set = { ALL: cur.ALL, SUM: cur.SUM, at: x.at, by: x.by }; why = x.why || 'กดยืนยันการตรวจ'; }
+  } else {
+    const conf = JSON.parse(p.getProperty('wk:conf') || '{}');
+    const ds = src.indexOf('dept:') === 0 ? [src.slice(5)] : DEPT_KEYS;
+    ds.forEach(function (d) { const c = conf[d]; if (c && (!set || c.at > set.at)) { set = c; why = 'กดยืนยันการตรวจ ' + DEPTS[d].th; } });
+  }
+  const files = [];
+  let bad = 0;
+  if (set) ['ALL', 'SUM'].forEach(function (k) {
+    const x = set[k];
+    if (!x || !x.id) { bad++; return; }
+    try { files.push(DriveApp.getFileById(x.id).getBlob().setName(x.name)); } catch (e) { bad++; }
   });
-  let note = '';
-  if (files.length) note = 'ไฟล์แนบ: PDF ข้อมูล ณ ' + wkTime_(at) + ' (สร้างตอน ' + by + ' ' + why + ')';
-  else if (bad) note = 'แนบ PDF ไม่ได้: บัญชีผู้ส่งเปิดไฟล์ใน Google Drive ไม่ได้ ให้ Admin ตรวจขั้นตอนติดตั้ง (README)';
-  else note = 'ยังไม่มี PDF แนบ (สร้างเมื่อมีผู้กดยืนยันการตรวจ)';
-  return { files: files, at: at, note: note };
+  let note;
+  if (!set) note = 'ยังไม่มี PDF แนบ (ยังไม่มีฝ่ายใดกดยืนยันการตรวจ)';
+  else if (bad) note = 'แนบ PDF ได้ ' + files.length + ' จาก 2 ไฟล์: เปิดไฟล์ใน Google Drive ไม่ได้ (ไฟล์ถูกลบ หรือบัญชีผู้ส่งไม่มีสิทธิ์ ให้ Admin Run setupWeekly อีกครั้ง)';
+  else note = 'ไฟล์แนบ: PDF ข้อมูล ณ ' + wkTime_(set.at) + ' (สร้างตอน ' + set.by + ' ' + why + ')';
+  return { files: files, at: set ? set.at : 0, note: note };
 }
 
 /** ตัวตั้งเวลาทุก 5 นาที (สร้างโดย setupWeekly) */
@@ -1223,15 +1255,16 @@ function weeklyTick() {
     if (friday && hm >= WK.REMIND_HM && hm < WK.DUE_HM && sent.remind !== key) {
       const st = wkState_(wkRows_(S()), key);
       if (!st.skip && wkCount_(st) < DEPT_KEYS.length) {
+        const a = wkAttach_('conf');
         wkSend_(S(), wkSubject_('แจ้งเตือนการตรวจประจำสัปดาห์ ภายใน 12:00 น.', key, st),
-          wkCompose_('แจ้งเตือนการตรวจประจำสัปดาห์ ' + wkLabel_(key), 'ตรวจสภาพเก้าอี้ จอมอนิเตอร์ Galley และห้องน้ำ แล้วกดยืนยันบนหน้าเว็บภายใน 12:00 น.', key, st, now, wkChanges_(S(), wkFrom_(key), now), ''));
+          wkCompose_('แจ้งเตือนการตรวจประจำสัปดาห์ ' + wkLabel_(key), 'ตรวจสภาพเก้าอี้ จอมอนิเตอร์ Galley และห้องน้ำ แล้วกดยืนยันบนหน้าเว็บภายใน 12:00 น.', key, st, now, wkChanges_(S(), wkFrom_(key), now), a.note), a.files);
       }
       sent.remind = key; p.setProperty('wk:sent', JSON.stringify(sent));
     }
     if (friday && hm >= WK.SUMMARY_HM && sent.summary !== key) {
       const st = wkState_(wkRows_(S()), key);
       if (!st.skip) {
-        const a = wkAttach_();
+        const a = wkAttach_('conf');
         wkSend_(S(), wkSubject_('สรุปผลการตรวจประจำสัปดาห์', key, st),
           wkCompose_('สรุปผลการตรวจประจำสัปดาห์ ' + wkLabel_(key), 'กำหนดยืนยันภายใน 12:00 น.', key, st, now, wkChanges_(S(), wkFrom_(key), now), a.note), a.files);
       }
@@ -1241,7 +1274,7 @@ function weeklyTick() {
       const sh = wkSheet_(S()), rows = wkRows_(S());
       let waiting = false;
       rows.filter(function (r) { return r.mail === 'รอส่ง'; }).forEach(function (r) {
-        const a = wkAttach_();   // the PDFs of this confirmation came before it was written
+        const a = wkAttach_('dept:' + deptKey_(r.dept));   // the PDFs of this confirmation came before it was written
         const st = wkState_(rows, r.week);
         const ok = wkSend_(S(), wkSubject_('ยืนยันการตรวจหลังกำหนด ' + r.dept, r.week, st),
           wkCompose_(r.dept + ' ยืนยันการตรวจหลังกำหนด', 'ประจำสัปดาห์ ' + wkLabel_(r.week) + ' · กำหนดยืนยันภายใน ศุกร์ 12:00 น.', r.week, st, now, wkChanges_(S(), wkFrom_(r.week), r.at), a.note), a.files);
@@ -1251,7 +1284,7 @@ function weeklyTick() {
     }
     const man = p.getProperty('wk:manual');
     if (man) {
-      const m = JSON.parse(man), a = wkAttach_();
+      const m = JSON.parse(man), a = wkAttach_('latest');
       // new PDFs asked for and not there: never sent without them; given up after 30 minutes
       if (!m.ready && now - m.at > WK_MANUAL_MS) {
         p.deleteProperty('wk:manual');
