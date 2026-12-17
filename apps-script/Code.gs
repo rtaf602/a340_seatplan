@@ -920,7 +920,8 @@ function weekAdmin_(who) {
   });
   const skips = [];
   for (let i = 0; i < 12; i++) { const k = wkAdd_(cur, 7 * i), s = wkState_(rows, k).skip; if (s) skips.push({ key: k, label: wkLabel_(k), by: s.name, note: s.note }); }
-  return { ok: true, emails: wkEmails_(ss).map(function (x) { return { group: x.group, mode: x.mode, email: x.email }; }), members: members, skips: skips, groups: WK.GROUPS, sender: WK.SENDER, current: cur };
+  const man = PropertiesService.getScriptProperties().getProperty('wk:manual');
+  return { ok: true, manual: man ? JSON.parse(man) : null, emails: wkEmails_(ss).map(function (x) { return { group: x.group, mode: x.mode, email: x.email }; }), members: members, skips: skips, groups: WK.GROUPS, sender: WK.SENDER, current: cur };
 }
 function weekSet_(body, who) {
   if (!who.admin) return { ok: false, error: 'forbidden', message: 'ตั้งค่าได้เฉพาะ Admin ของเว็บนี้' };
@@ -978,6 +979,14 @@ function weekSet_(body, who) {
       sh.getRange(r, 1, 1, WK.HEAD.length).setValues([[k, WK_BOTH, op === 'skip' ? WK_ST.SKIP : WK_ST.UNSKIP, new Date(now), who.name, who.username || '', '', '', String(body.note || '').trim().slice(0, 200), '-']]);
       sh.getRange(r, 4).setNumberFormat('dd/MM/yyyy HH:mm:ss');
       return weekAdmin_(who);
+    }
+    if (op === 'sendNow') {
+      const pr = PropertiesService.getScriptProperties(), cur = pr.getProperty('wk:manual');
+      if (cur) { const c = JSON.parse(cur); return { ok: false, error: 'pending', message: 'มีคำขอส่งอีเมลนอกรอบรออยู่แล้ว (โดย ' + c.by + ' ' + wkTime_(c.at) + ') ระบบจะส่งภายใน 5 นาที' }; }
+      const note = String(body.note || '').trim().slice(0, 500);
+      pr.setProperty('wk:manual', JSON.stringify({ by: who.name, user: who.username || '', at: now, note: note, fresh: !!body.fresh }));
+      exportLine_(ss, who, 'อีเมลนอกรอบ', note ? 'ข้อความ: ' + note : '(ไม่มีข้อความ)');
+      return Object.assign(weekAdmin_(who), { queued: true });
     }
     if (op === 'testMail') {
       PropertiesService.getScriptProperties().setProperty('wk:test', JSON.stringify({ by: who.name, at: now }));
@@ -1095,13 +1104,13 @@ function wkChangesText_(d, list) {
   return out.join('\n');
 }
 /** เนื้ออีเมลทั้งฉบับ: หัวเรื่อง, ตารางสถานะ, ตารางรายการที่แก้ของแต่ละฝ่าย, ไฟล์แนบ */
-function wkCompose_(title, sub, key, st, now, changes, attachNote) {
+function wkCompose_(title, sub, key, st, now, changes, attachNote, lead) {
   const since = 'รายการที่แก้ไขในสัปดาห์ (ตั้งแต่ ' + wkTime_(wkFrom_(key)) + ' ถึง ' + wkTime_(now) + ')';
   const html = '<div style="background:#16336b;color:#fff;border-bottom:3px solid #d4a72c;padding:12px 16px;border-radius:8px 8px 0 0"><div style="font-size:18px;font-weight:bold">' + wkEsc_(title) + '</div><div style="font-size:13px;opacity:.9">' + wkEsc_(sub) + '</div></div>' +
-    '<div style="border:1px solid #dde3ea;border-top:0;border-radius:0 0 8px 8px;padding:12px 12px">' + wkStatusHtml_(key, st, now) +
+    '<div style="border:1px solid #dde3ea;border-top:0;border-radius:0 0 8px 8px;padding:12px 12px">' + (lead ? lead.html : '') + wkStatusHtml_(key, st, now) +
     (changes ? '<p style="margin:18px 0 0;font-size:13px;color:#566575">' + wkEsc_(since) + '</p>' + DEPT_KEYS.map(function (d) { return wkChangesHtml_(d, changes[d]); }).join('') : '') +
     (attachNote ? '<p style="margin:16px 0 0;padding:8px 10px;background:#eef2f6;border-radius:6px;font-size:13px">📎 ' + wkEsc_(attachNote) + '</p>' : '') + '</div>';
-  const text = [title, sub, ''].concat(DEPT_KEYS.map(function (d) { return wkDeptLine_(d, st.d[d], key, now); }))
+  const text = [title, sub, ''].concat(lead ? [lead.text, ''] : []).concat(DEPT_KEYS.map(function (d) { return wkDeptLine_(d, st.d[d], key, now); }))
     .concat(changes ? ['', since + ':'].concat(DEPT_KEYS.map(function (d) { return wkChangesText_(d, changes[d]); })) : [])
     .concat(attachNote ? ['', '📎 ' + attachNote] : []).join('\n');
   return { text: text, html: html };
@@ -1124,7 +1133,9 @@ function weekPdf_(body, who) {
   const now = Date.now(), key = wkOf_(now), name = String(body.filename || (kind + '.pdf')).replace(/[\\/:*?"<>|]/g, ' ').slice(0, 120);
   // only the person who has just confirmed this week's check (15 minutes): an Editor cannot put any file into the e-mails
   const mine = wkRows_(SpreadsheetApp.getActive()).some(function (r) { return r.week === key && r.user === who.username && (r.st === WK_ST.ON || r.st === WK_ST.LATE) && now - r.at < 15 * 60000; });
-  if (!mine) return { ok: false, error: 'forbidden', message: 'ส่ง PDF แนบอีเมลได้หลังกดยืนยันการตรวจเท่านั้น' };
+  const man = JSON.parse(p.getProperty('wk:manual') || 'null');
+  const asked = !!(man && man.fresh && who.admin && man.user === who.username && now - man.at < 15 * 60000);   // Admin's e-mail outside the schedule, with new PDFs
+  if (!mine && !asked) return { ok: false, error: 'forbidden', message: 'ส่ง PDF แนบอีเมลได้หลังกดยืนยันการตรวจ หรือหลัง Admin สั่งส่งอีเมลนอกรอบเท่านั้น' };
   const bytes = Utilities.base64Decode(data);
   if (!(bytes.length > 4 && bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70)) return { ok: false, error: 'bad_request', message: 'ไม่ใช่ไฟล์ PDF' };   // %PDF
   const file = wkPdfFolder_().createFile(Utilities.newBlob(bytes, 'application/pdf', name));
@@ -1133,7 +1144,7 @@ function weekPdf_(body, who) {
   try {
     const cur = JSON.parse(p.getProperty('wk:pdf') || '{}');
     if (cur[kind] && cur[kind].id) { try { DriveApp.getFileById(cur[kind].id).setTrashed(true); } catch (x) { /* already gone */ } }
-    cur[kind] = { id: file.getId(), name: name, at: now, by: who.name, week: key };
+    cur[kind] = { id: file.getId(), name: name, at: now, by: who.name, week: key, why: mine ? 'กดยืนยันการตรวจ' : 'สั่งส่งอีเมลนอกรอบ' };
     p.setProperty('wk:pdf', JSON.stringify(cur));
     exportLine_(SpreadsheetApp.getActive(), who, WK_PDF_KINDS[kind], name);
   } finally { lock.releaseLock(); }
@@ -1142,14 +1153,14 @@ function weekPdf_(body, who) {
 /** ไฟล์ PDF ล่าสุดที่จะแนบ และข้อความบอกว่าเป็นข้อมูล ณ เมื่อไร */
 function wkAttach_() {
   const cur = JSON.parse(PropertiesService.getScriptProperties().getProperty('wk:pdf') || '{}'), files = [];
-  let at = 0, by = '', bad = 0;
+  let at = 0, by = '', why = '', bad = 0;
   ['ALL', 'SUM'].forEach(function (k) {
     const x = cur[k];
     if (!x || !x.id) return;
-    try { files.push(DriveApp.getFileById(x.id).getBlob().setName(x.name)); if (x.at > at) { at = x.at; by = x.by; } } catch (e) { bad++; }
+    try { files.push(DriveApp.getFileById(x.id).getBlob().setName(x.name)); if (x.at > at) { at = x.at; by = x.by; why = x.why || 'กดยืนยันการตรวจ'; } } catch (e) { bad++; }
   });
   let note = '';
-  if (files.length) note = 'ไฟล์แนบ: PDF ข้อมูล ณ ' + wkTime_(at) + ' (สร้างตอน ' + by + ' กดยืนยันการตรวจ)';
+  if (files.length) note = 'ไฟล์แนบ: PDF ข้อมูล ณ ' + wkTime_(at) + ' (สร้างตอน ' + by + ' ' + why + ')';
   else if (bad) note = 'แนบ PDF ไม่ได้: บัญชีผู้ส่งเปิดไฟล์ใน Google Drive ไม่ได้ ให้ Admin ตรวจขั้นตอนติดตั้ง (README)';
   else note = 'ยังไม่มี PDF แนบ (สร้างเมื่อมีผู้กดยืนยันการตรวจ)';
   return { files: files, at: at, note: note };
@@ -1196,6 +1207,18 @@ function weeklyTick() {
         sh.getRange(r.row, 10).setValue(ok ? 'ส่งแล้ว ' + wkTime_(Date.now()) : 'ไม่ได้ส่ง (ยังไม่มีอีเมลผู้รับ)');
       });
       if (!waiting) p.deleteProperty('wk:late');
+    }
+    const man = p.getProperty('wk:manual');
+    if (man) {
+      const m = JSON.parse(man), a = wkAttach_();
+      // new PDFs asked for: wait for them from the Admin's page, 10 minutes at most
+      if (!(m.fresh && a.at < m.at && now - m.at < 10 * 60000)) {
+        const st = wkState_(wkRows_(S()), key);
+        const lead = m.note ? { html: '<div style="border-left:6px solid #1f5fa8;background:#e8f0fa;border-radius:6px;padding:8px 12px;margin:0 0 10px"><b>ข้อความจาก ' + wkEsc_(m.by) + '</b><br>' + wkEsc_(m.note).replace(/\n/g, '<br>') + '</div>', text: 'ข้อความจาก ' + m.by + ': ' + m.note } : null;
+        const msg = wkCompose_('แจ้งสถานะการตรวจประจำสัปดาห์ ' + wkLabel_(key) + ' (นอกรอบ)', 'ส่งโดย ' + m.by + ' เมื่อ ' + wkTime_(m.at) + ' · กำหนดยืนยันภายใน ศุกร์ 12:00 น.', key, st, now, wkChanges_(S(), wkFrom_(key), now), a.note, lead);
+        wkSend_(S(), wkSubject_('แจ้งสถานะการตรวจประจำสัปดาห์ (ส่งโดย Admin)', key, st), msg, a.files);
+        p.deleteProperty('wk:manual');
+      }
     }
     const test = p.getProperty('wk:test');
     if (test) {

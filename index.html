@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="build" content="20261217100900">
+<meta name="build" content="20261217101832">
 <title>STATUS SEAT PLAN A340</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
@@ -1719,12 +1719,12 @@ $('wkDYes').addEventListener('click',function(){
 /* PDF แนบอีเมล: หลังกดยืนยัน หน้านี้สร้าง ALL PAGES และ SUMMARY 4 PAGES จากข้อมูล SAVE ล่าสุด แล้วส่งไปเก็บ (Apps Script รับเฉพาะจากคนที่เพิ่งยืนยัน) */
 var wkPdfBusy=false;
 function wkB64(buf){var b=new Uint8Array(buf),s='',k=0x8000;for(var i=0;i<b.length;i+=k)s+=String.fromCharCode.apply(null,b.subarray(i,i+k));return btoa(s)}
-function wkMakePdfs(){
+function wkMakePdfs(manual){
   if(wkPdfBusy)return;wkPdfBusy=true;
   var up=function(kind){return function(name,buf){return apiPost({action:'weekPdf',kind:kind,filename:name,data:wkB64(buf)}).then(function(r){if(!r||!r.ok)throw new Error((r&&r.message)||'upload')})}};
   toast('กำลังสร้าง PDF แนบอีเมล (1/2)… อย่าเพิ่งปิดหน้านี้');
   exportPdf(up('ALL')).then(function(){toast('กำลังสร้าง PDF แนบอีเมล (2/2)… อย่าเพิ่งปิดหน้านี้');return exportPdf2(up('SUM'))})
-  .then(function(){toast('PDF แนบอีเมลพร้อมแล้ว')},function(){toast('สร้าง PDF แนบอีเมลไม่สำเร็จ (การยืนยันบันทึกแล้ว) อีเมลจะแนบไฟล์ล่าสุดที่มี',true)})
+  .then(function(){toast(manual?'PDF พร้อมแล้ว อีเมลนอกรอบจะส่งภายใน 5 นาที':'PDF แนบอีเมลพร้อมแล้ว')},function(){toast('สร้าง PDF แนบอีเมลไม่สำเร็จ (การยืนยันบันทึกแล้ว) อีเมลจะแนบไฟล์ล่าสุดที่มี',true)})
   .then(function(){wkPdfBusy=false});
 }
 window.addEventListener('beforeunload',function(e){if(wkPdfBusy){e.preventDefault();e.returnValue=''}});
@@ -1757,7 +1757,13 @@ function renderAdm(){
   var grpSel=function(attr,val,first){return '<select '+attr+' aria-label="กลุ่ม">'+(first?'<option value="">— เลือกกลุ่ม —</option>':'')+order.map(function(g){return '<option value="'+wkEsc(g)+'"'+(g===val?' selected':'')+'>'+wkEsc(g)+'</option>'}).join('')+'<option value="'+WK_NEW+'">อื่น ๆ (พิมพ์ชื่อกลุ่มเอง)</option></select>'};
   var mode=function(x){return '<select data-mode="'+wkEsc(x.email)+'"><option'+(x.mode==='ถึง'?' selected':'')+'>ถึง</option><option'+(x.mode==='สำเนา'?' selected':'')+'>สำเนา</option></select>'};
   var nTo=em.filter(function(x){return x.mode==='ถึง'}).length;
-  var h='<section><h4>อีเมลผู้รับ ('+em.length+')</h4><p>ส่งจาก '+wkEsc(a.sender)+' · ศุกร์ 08:00 น. เตือน (ถ้ายังมีฝ่ายไม่ยืนยัน) · ศุกร์ 12:05 น. สรุปผล · ยืนยันหลัง 12:00 น. แจ้งทันที (ภายใน 5 นาที)</p>'+
+  var h='<section><h4>ส่งอีเมลนอกรอบ</h4><p>ส่งสถานะของสัปดาห์นี้และรายการที่แก้ไขตอนนี้เลย ถึงทุกคนในรายชื่อด้านล่าง ('+em.length+' อีเมล) แบบเดียวกับอีเมลสรุป ระบบส่งภายใน 5 นาที</p>'+
+    (a.manual?'<p style="color:var(--ink);background:var(--warn-soft);border:1px solid var(--warn);border-radius:6px;padding:6px 10px">มีคำขอรอส่งอยู่ (โดย '+wkEsc(a.manual.by)+' · '+wkEsc(wkT(new Date(a.manual.at).toISOString()))+') ระบบจะส่งภายใน 5 นาที</p>':
+    '<div class="wkform"><textarea id="wkManNote" maxlength="500" placeholder="ข้อความถึงผู้รับ (ไม่ใส่ก็ได้) เช่น ขอให้ฝ่ายสื่อสารเร่งตรวจจอแถว 31"></textarea></div>'+
+    '<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px"><input type="checkbox" id="wkManPdf" checked> สร้าง PDF ใหม่จากข้อมูลตอนนี้แนบไปด้วย (หน้านี้ใช้เวลาประมาณ 10–20 วินาที ถ้าไม่เลือกจะแนบ PDF ล่าสุดที่มี)</label>'+
+    '<p style="margin-top:8px"><button class="btn pri" id="wkMan" type="button">ส่งอีเมลตอนนี้</button></p>')+
+    '<p>Gmail ส่งได้ประมาณ 100 ผู้รับต่อวัน (ตอนนี้ฉบับละ '+em.length+' คน) วันศุกร์มีอีเมลตามรอบอยู่แล้ว 2–3 ฉบับ</p></section>'+
+    '<section><h4>อีเมลผู้รับ ('+em.length+')</h4><p>ส่งจาก '+wkEsc(a.sender)+' · ศุกร์ 08:00 น. เตือน (ถ้ายังมีฝ่ายไม่ยืนยัน) · ศุกร์ 12:05 น. สรุปผล · ยืนยันหลัง 12:00 น. แจ้งทันที (ภายใน 5 นาที)</p>'+
     (em.length&&!nTo?'<p style="color:var(--bad)">ยังไม่มีผู้รับแบบ "ถึง" ระบบจะส่ง "ถึง" ทุกคนแทน</p>':'')+
     '<div class="tablebox"><table><thead><tr><th>กลุ่ม</th><th>ส่งแบบ</th><th>อีเมล</th><th></th></tr></thead><tbody>'+
     (em.length?em.map(function(x){return '<tr><td>'+grpSel('data-grp="'+wkEsc(x.email)+'"',x.group)+'</td><td>'+mode(x)+'</td><td>'+wkEsc(x.email)+'</td><td><button class="btn danger" type="button" data-del="'+wkEsc(x.email)+'">ลบ</button></td></tr>'}).join(''):'<tr><td colspan="4">ยังไม่มีอีเมลผู้รับ</td></tr>')+
@@ -1788,6 +1794,9 @@ $('wkAdmBody').addEventListener('click',function(e){var t=e.target;if(!(t instan
   if(t.dataset.savegrp){var em=t.dataset.savegrp,ng=document.getElementById('wkNg-'+em),gv=ng?ng.value.trim():'';if(!gv){toast('พิมพ์ชื่อกลุ่ม',true);return}wkSet({op:'setGroup',email:em,group:gv},'ย้าย '+em+' ไปกลุ่ม '+gv+' แล้ว');return}
   if(t.id==='wkAdd'){var sv=$('wkGrpSel').value,g=(sv===WK_NEW?$('wkGrp').value:sv).trim(),ms=$('wkMails').value.trim();if(!g||!ms){toast(g?'ใส่อีเมล':'เลือกกลุ่ม หรือพิมพ์ชื่อกลุ่มใหม่',true);return}
     t.disabled=true;wkSet({op:'addEmail',group:g,mode:$('wkMode').value,emails:ms},function(r){return 'เพิ่ม '+r.added+' อีเมล'+(r.dup&&r.dup.length?' · มีอยู่แล้ว: '+r.dup.join(', '):'')}).then(function(){t.disabled=false});return}
+  if(t.id==='wkMan'){var note=$('wkManNote').value.trim(),fresh=$('wkManPdf').checked,n=wkAdm.emails.length;
+    ask('ส่งอีเมลนอกรอบ','ส่งสถานะการตรวจประจำสัปดาห์ถึง '+n+' อีเมลตอนนี้'+(fresh?' พร้อมสร้าง PDF ใหม่':' พร้อม PDF ล่าสุดที่มี'),'ส่งอีเมล',function(){
+      wkSet({op:'sendNow',note:note,fresh:fresh},fresh?'รับคำขอแล้ว กำลังสร้าง PDF…':'รับคำขอแล้ว ระบบจะส่งภายใน 5 นาที').then(function(r){if(r&&r.ok&&fresh)wkMakePdfs(true)})});return}
   if(t.id==='wkTest'){wkSet({op:'testMail'},'รอส่งอีเมลทดสอบ (ภายใน 5 นาที)');return}
   if(t.id==='wkSkip'){var k=$('wkSkipWk').value;if(!k)return;wkSet({op:'skip',week:k,note:$('wkSkipNote').value.trim()},'งดตรวจ '+wkKeyLabel(k)+' แล้ว')}
 });
