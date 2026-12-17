@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="build" content="20261217090932">
+<meta name="build" content="20261217094550">
 <title>STATUS SEAT PLAN A340</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
@@ -1713,21 +1713,22 @@ $('wkHistBtn').addEventListener('click',function(){
 $('wkHistClose').addEventListener('click',function(){hideDlg($('wkHist'))});
 
 /* ตั้งค่า (Admin ของเว็บนี้ / Admin หลัก): อีเมลผู้รับ, ฝ่ายของผู้ตรวจ, งดตรวจ · Apps Script ตรวจสิทธิ์ทุกครั้ง */
-var wkAdm=null;
+var wkAdm=null,WK_NEW='__new';
 function wkSet(o,msg){return apiPost(Object.assign({action:'weekSet'},o)).then(function(res){
   if(res&&res.ok){wkAdm=res;renderAdm();if(msg)toast(typeof msg==='function'?msg(res):msg);load()}else toast((res&&res.message)||'บันทึกไม่สำเร็จ',true);return res},function(){toast('ติดต่อ Google Sheet ไม่ได้',true)})}
 function renderAdm(){
   var a=wkAdm,b=$('wkAdmBody');if(!a)return;
   var order=a.groups.slice();a.emails.forEach(function(x){if(order.indexOf(x.group)<0)order.push(x.group)});
   var em=a.emails.slice().sort(function(x,y){return order.indexOf(x.group)-order.indexOf(y.group)});
+  var grpSel=function(attr,val,first){return '<select '+attr+' aria-label="กลุ่ม">'+(first?'<option value="">— เลือกกลุ่ม —</option>':'')+order.map(function(g){return '<option value="'+wkEsc(g)+'"'+(g===val?' selected':'')+'>'+wkEsc(g)+'</option>'}).join('')+'<option value="'+WK_NEW+'">อื่น ๆ (พิมพ์ชื่อกลุ่มเอง)</option></select>'};
   var mode=function(x){return '<select data-mode="'+wkEsc(x.email)+'"><option'+(x.mode==='ถึง'?' selected':'')+'>ถึง</option><option'+(x.mode==='สำเนา'?' selected':'')+'>สำเนา</option></select>'};
   var nTo=em.filter(function(x){return x.mode==='ถึง'}).length;
   var h='<section><h4>อีเมลผู้รับ ('+em.length+')</h4><p>ส่งจาก '+wkEsc(a.sender)+' · ศุกร์ 08:00 น. เตือน (ถ้ายังมีฝ่ายไม่ยืนยัน) · ศุกร์ 12:05 น. สรุปผล · ยืนยันหลัง 12:00 น. แจ้งทันที (ภายใน 5 นาที)</p>'+
     (em.length&&!nTo?'<p style="color:var(--bad)">ยังไม่มีผู้รับแบบ "ถึง" ระบบจะส่ง "ถึง" ทุกคนแทน</p>':'')+
     '<div class="tablebox"><table><thead><tr><th>กลุ่ม</th><th>ส่งแบบ</th><th>อีเมล</th><th></th></tr></thead><tbody>'+
-    (em.length?em.map(function(x){return '<tr><td>'+wkEsc(x.group)+'</td><td>'+mode(x)+'</td><td>'+wkEsc(x.email)+'</td><td><button class="btn danger" type="button" data-del="'+wkEsc(x.email)+'">ลบ</button></td></tr>'}).join(''):'<tr><td colspan="4">ยังไม่มีอีเมลผู้รับ</td></tr>')+
+    (em.length?em.map(function(x){return '<tr><td>'+grpSel('data-grp="'+wkEsc(x.email)+'"',x.group)+'</td><td>'+mode(x)+'</td><td>'+wkEsc(x.email)+'</td><td><button class="btn danger" type="button" data-del="'+wkEsc(x.email)+'">ลบ</button></td></tr>'}).join(''):'<tr><td colspan="4">ยังไม่มีอีเมลผู้รับ</td></tr>')+
     '</tbody></table></div></section>'+
-    '<section><h4>เพิ่มอีเมล</h4><div class="wkform"><input id="wkGrp" list="wkGrps" placeholder="กลุ่ม เช่น ผบช.ฝูง" maxlength="40"><datalist id="wkGrps">'+a.groups.map(function(g){return '<option value="'+wkEsc(g)+'">'}).join('')+'</datalist>'+
+    '<section><h4>เพิ่มอีเมล</h4><div class="wkform">'+grpSel('id="wkGrpSel"','',true)+'<input id="wkGrp" placeholder="ชื่อกลุ่มใหม่" maxlength="40" hidden>'+
     '<select id="wkMode"><option>สำเนา</option><option>ถึง</option></select><textarea id="wkMails" placeholder="name@gmail.com (ใส่หลายอีเมลได้ คั่นด้วยเว้นวรรค จุลภาค หรือขึ้นบรรทัดใหม่)"></textarea><button class="btn pri" id="wkAdd" type="button">เพิ่ม</button></div>'+
     '<p style="margin-top:8px"><button class="lnk" id="wkTest" type="button">ส่งอีเมลทดสอบถึงทุกคนในรายการ</button> (ส่งภายใน 5 นาที)</p></section>';
   var mem=a.members.slice().sort(function(x,y){return (x.dept?0:1)-(y.dept?0:1)||String(x.name).localeCompare(String(y.name),'th')});
@@ -1750,12 +1751,17 @@ $('wkAdmClose').addEventListener('click',function(){hideDlg($('wkAdm'))});
 $('wkAdmBody').addEventListener('click',function(e){var t=e.target;if(!(t instanceof HTMLElement))return;
   if(t.dataset.del){var m=t.dataset.del;ask('ลบอีเมล','ลบ '+m+' ออกจากรายชื่อผู้รับ','ลบ',function(){wkSet({op:'delEmail',email:m},'ลบ '+m+' แล้ว')});return}
   if(t.dataset.unskip){wkSet({op:'unskip',week:t.dataset.unskip},'ยกเลิกงดตรวจแล้ว');return}
-  if(t.id==='wkAdd'){var g=$('wkGrp').value.trim(),ms=$('wkMails').value.trim();if(!g||!ms){toast('ใส่ชื่อกลุ่มและอีเมล',true);return}
+  if(t.dataset.savegrp){var em=t.dataset.savegrp,ng=document.getElementById('wkNg-'+em),gv=ng?ng.value.trim():'';if(!gv){toast('พิมพ์ชื่อกลุ่ม',true);return}wkSet({op:'setGroup',email:em,group:gv},'ย้าย '+em+' ไปกลุ่ม '+gv+' แล้ว');return}
+  if(t.id==='wkAdd'){var sv=$('wkGrpSel').value,g=(sv===WK_NEW?$('wkGrp').value:sv).trim(),ms=$('wkMails').value.trim();if(!g||!ms){toast(g?'ใส่อีเมล':'เลือกกลุ่ม หรือพิมพ์ชื่อกลุ่มใหม่',true);return}
     t.disabled=true;wkSet({op:'addEmail',group:g,mode:$('wkMode').value,emails:ms},function(r){return 'เพิ่ม '+r.added+' อีเมล'+(r.dup&&r.dup.length?' · มีอยู่แล้ว: '+r.dup.join(', '):'')}).then(function(){t.disabled=false});return}
   if(t.id==='wkTest'){wkSet({op:'testMail'},'รอส่งอีเมลทดสอบ (ภายใน 5 นาที)');return}
   if(t.id==='wkSkip'){var k=$('wkSkipWk').value;if(!k)return;wkSet({op:'skip',week:k,note:$('wkSkipNote').value.trim()},'งดตรวจ '+wkKeyLabel(k)+' แล้ว')}
 });
 $('wkAdmBody').addEventListener('change',function(e){var t=e.target;if(!(t instanceof HTMLSelectElement))return;
+  if(t.id==='wkGrpSel'){var gi=$('wkGrp');gi.hidden=t.value!==WK_NEW;if(!gi.hidden)gi.focus();return}
+  if(t.dataset.grp){var em=t.dataset.grp;
+    if(t.value===WK_NEW){if(!document.getElementById('wkNg-'+em)){var i=el('input');i.id='wkNg-'+em;i.placeholder='ชื่อกลุ่มใหม่';i.maxLength=40;i.style.marginTop='6px';var b=el('button','btn','ตกลง');b.type='button';b.dataset.savegrp=em;b.style.marginTop='6px';t.after(i,b);i.focus()}return}
+    wkSet({op:'setGroup',email:em,group:t.value},'ย้าย '+em+' ไปกลุ่ม '+t.value+' แล้ว');return}
   if(t.dataset.user!==undefined){wkSet({op:'setDept',username:t.dataset.user,dept:t.value},'บันทึกฝ่ายแล้ว')}
   else if(t.dataset.mode){wkSet({op:'setMode',email:t.dataset.mode,mode:t.value},'บันทึกแล้ว')}
 });

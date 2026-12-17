@@ -941,6 +941,12 @@ function weekSet_(body, who) {
       wkEmails_(ss).forEach(function (x) { if (x.email === email) sh.getRange(x.row, 2).setValue(mode); });
       return weekAdmin_(who);
     }
+    if (op === 'setGroup') {
+      const email = String(body.email || '').trim().toLowerCase(), group = String(body.group || '').trim().replace(/^[=+\-@]+/, '').slice(0, 40), sh = wkMailSheet_(ss);
+      if (!group) return { ok: false, error: 'bad_request', message: 'ใส่ชื่อกลุ่ม' };
+      wkEmails_(ss).forEach(function (x) { if (x.email === email) sh.getRange(x.row, 1).setValue(group); });
+      return weekAdmin_(who);
+    }
     if (op === 'setDept') {
       const u = String(body.username || '').trim().toLowerCase(), dept = String(body.dept || '');
       if (dept && !DEPTS[dept]) return { ok: false, error: 'bad_request' };
