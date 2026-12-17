@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="build" content="20261217102941">
+<meta name="build" content="20261217103215">
 <title>STATUS SEAT PLAN A340</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
@@ -305,6 +305,17 @@ dialog.wide[open]{display:flex;flex-direction:column}
 .seg.now{box-shadow:0 0 0 2px var(--ink)}
 .seg.now::after{content:"ตอนนี้";position:absolute;top:-11px;right:8px;background:var(--ink);color:var(--bg);font-size:11px;font-weight:700;padding:0 6px;border-radius:4px}
 #wkPrev{font-size:13px}
+#wkBusy{width:min(400px,calc(100vw - 32px));text-align:center}
+#wkBusy h3{margin:6px 0 10px}
+.wkspin{width:46px;height:46px;margin:6px auto 4px;border-radius:50%;border:5px solid var(--line);border-top-color:var(--accent);animation:wkspin 1s linear infinite}
+@keyframes wkspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.wkspin{animation:none;border-top-color:var(--line);border-right-color:var(--accent)}}
+.wkdone{width:46px;height:46px;margin:6px auto 4px;border-radius:50%;background:var(--ok);color:#fff;font-size:28px;font-weight:700;line-height:46px}
+.wkdone.bad{background:var(--bad)}
+.wksteps{display:flex;flex-direction:column;gap:4px;text-align:left;margin:0 auto 12px;width:max-content;max-width:100%;font-size:14px}
+.wksteps span{color:var(--muted)}.wksteps span.on{color:var(--ink);font-weight:700}.wksteps span.ok{color:var(--ok)}
+#wkBWarn{background:var(--warn-soft);border:1px solid var(--warn);border-radius:6px;padding:8px 10px;font-weight:700;font-size:14px;margin:0 0 12px}
+#wkBusy .acts{justify-content:center}
 @media (max-width:600px){.seg{padding:5px 6px;font-size:11px}.seg b{font-size:12px}}
 .wkinfo{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:0 0 12px}
 .wkinfo dt{color:var(--muted)} .wkinfo dd{margin:0;font-weight:600}
@@ -666,6 +677,15 @@ dialog.wide[open]{display:flex;flex-direction:column}
   <fieldset><legend><label for="wkNote">หมายเหตุ (ถ้ามี)</label></legend><textarea id="wkNote" maxlength="300" placeholder="เช่น ตรวจครบทุกแถว, รออะไหล่จอแถว 31"></textarea></fieldset>
   <p class="err" id="wkDErr" hidden></p>
   <div class="acts"><button class="btn" id="wkDNo" type="button">ยกเลิก</button><button class="btn pri" id="wkDYes" type="button">ยืนยันการตรวจ</button></div>
+</dialog>
+
+<dialog id="wkBusy" class="small" aria-live="polite">
+  <div id="wkBIcon" class="wkspin" aria-hidden="true"></div>
+  <h3 id="wkBT">กำลังสร้าง PDF แนบอีเมล</h3>
+  <div class="wksteps"><span id="wkBS1">1. EXPORT TO PDF ALL PAGES</span><span id="wkBS2">2. EXPORT PDF SUMMARY 4 PAGES</span></div>
+  <p id="wkBWarn">อย่าเพิ่งปิดหน้านี้ หรือสลับไปแอปอื่น<br>ใช้เวลาประมาณ 10–20 วินาที</p>
+  <p class="sub" id="wkBMsg" hidden></p>
+  <div class="acts"><button class="btn pri" id="wkBOk" type="button" hidden>ปิด</button></div>
 </dialog>
 
 <dialog id="wkHist" class="wide">
@@ -1719,13 +1739,22 @@ $('wkDYes').addEventListener('click',function(){
 /* PDF แนบอีเมล: หลังกดยืนยัน หน้านี้สร้าง ALL PAGES และ SUMMARY 4 PAGES จากข้อมูล SAVE ล่าสุด แล้วส่งไปเก็บ (Apps Script รับเฉพาะจากคนที่เพิ่งยืนยัน) */
 var wkPdfBusy=false;
 function wkB64(buf){var b=new Uint8Array(buf),s='',k=0x8000;for(var i=0;i<b.length;i+=k)s+=String.fromCharCode.apply(null,b.subarray(i,i+k));return btoa(s)}
+function wkBusyStep(n){[1,2].forEach(function(i){var e=$('wkBS'+i);e.className=i<n?'ok':i===n?'on':'';e.textContent=(i<n?'✓ ':(i===n?'⏳ ':''))+i+'. '+(i===1?'EXPORT TO PDF ALL PAGES':'EXPORT PDF SUMMARY 4 PAGES')})}
+function wkBusyEnd(ok,manual){
+  $('wkBIcon').className=ok?'wkdone':'wkdone bad';$('wkBIcon').textContent=ok?'✓':'!';
+  $('wkBT').textContent=ok?'PDF พร้อมแล้ว':'สร้าง PDF ไม่สำเร็จ';$('wkBWarn').hidden=true;if(ok)wkBusyStep(3);
+  var m=$('wkBMsg');m.hidden=false;m.textContent=ok?(manual?'อีเมลนอกรอบจะส่งภายใน 5 นาที พร้อม PDF 2 ไฟล์นี้ ปิดหน้านี้ได้แล้ว':'อีเมลจะแนบ PDF 2 ไฟล์นี้ ปิดหน้านี้ได้แล้ว')
+    :(manual?'อีเมลนอกรอบยังส่งตามปกติภายใน 10 นาที โดยแนบ PDF ล่าสุดที่มีแทน':'การยืนยันการตรวจบันทึกแล้ว อีเมลจะแนบ PDF ล่าสุดที่มีแทน');
+  $('wkBOk').hidden=false;$('wkBOk').focus()}
+$('wkBOk').addEventListener('click',function(){hideDlg($('wkBusy'))});
+$('wkBusy').addEventListener('cancel',function(e){if(wkPdfBusy)e.preventDefault()});   /* Esc does not close it while the PDFs are made */
 function wkMakePdfs(manual){
   if(wkPdfBusy)return;wkPdfBusy=true;
   var up=function(kind){return function(name,buf){return apiPost({action:'weekPdf',kind:kind,filename:name,data:wkB64(buf)}).then(function(r){if(!r||!r.ok)throw new Error((r&&r.message)||'upload')})}};
-  toast('กำลังสร้าง PDF แนบอีเมล (1/2)… อย่าเพิ่งปิดหน้านี้');
-  exportPdf(up('ALL')).then(function(){toast('กำลังสร้าง PDF แนบอีเมล (2/2)… อย่าเพิ่งปิดหน้านี้');return exportPdf2(up('SUM'))})
-  .then(function(){toast(manual?'PDF พร้อมแล้ว อีเมลนอกรอบจะส่งภายใน 5 นาที':'PDF แนบอีเมลพร้อมแล้ว')},function(){toast('สร้าง PDF แนบอีเมลไม่สำเร็จ (การยืนยันบันทึกแล้ว) อีเมลจะแนบไฟล์ล่าสุดที่มี',true)})
-  .then(function(){wkPdfBusy=false});
+  $('wkBIcon').className='wkspin';$('wkBIcon').textContent='';$('wkBT').textContent='กำลังสร้าง PDF แนบอีเมล';$('wkBWarn').hidden=false;$('wkBMsg').hidden=true;$('wkBOk').hidden=true;wkBusyStep(1);
+  showDlg($('wkBusy'));
+  exportPdf(up('ALL')).then(function(){wkBusyStep(2);return exportPdf2(up('SUM'))})
+  .then(function(){wkPdfBusy=false;wkBusyEnd(true,manual)},function(){wkPdfBusy=false;wkBusyEnd(false,manual)});
 }
 window.addEventListener('beforeunload',function(e){if(wkPdfBusy){e.preventDefault();e.returnValue=''}});
 
