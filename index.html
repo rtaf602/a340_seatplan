@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="build" content="20261217094550">
+<meta name="build" content="20261217100900">
 <title>STATUS SEAT PLAN A340</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
@@ -298,6 +298,14 @@ dialog.wide[open]{display:flex;flex-direction:column}
 .wkfoot{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px}
 .lnk{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 #wkMe{color:var(--muted);font-size:12px}
+.wkline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.seg{position:relative;padding:6px 9px;border-radius:6px;font-size:12px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-top-width:4px}
+.seg b{display:block;font-size:13px;color:var(--ink)}
+.seg.ok{border-top-color:var(--ok)}.seg.late{border-top-color:var(--warn)}.seg.miss{border-top-color:var(--bad)}
+.seg.now{box-shadow:0 0 0 2px var(--ink)}
+.seg.now::after{content:"ตอนนี้";position:absolute;top:-11px;right:8px;background:var(--ink);color:var(--bg);font-size:11px;font-weight:700;padding:0 6px;border-radius:4px}
+#wkPrev{font-size:13px}
+@media (max-width:600px){.seg{padding:5px 6px;font-size:11px}.seg b{font-size:12px}}
 .wkinfo{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:0 0 12px}
 .wkinfo dt{color:var(--muted)} .wkinfo dd{margin:0;font-weight:600}
 #wkHint{font-size:13px;color:var(--muted);margin:0 0 12px}
@@ -539,7 +547,9 @@ dialog.wide[open]{display:flex;flex-direction:column}
 
   <section class="wk" id="wk" hidden>
     <div class="wkhead"><h2 id="wkTitle">ตรวจประจำสัปดาห์</h2><span id="wkDue"></span></div>
+    <div class="wkline" id="wkLine" aria-label="ช่วงเวลาของการกดยืนยัน"></div>
     <div class="wkgrid" id="wkGrid"></div>
+    <div id="wkPrev" hidden></div>
     <div class="wkfoot"><button class="lnk" id="wkHistBtn" type="button">ดูประวัติการตรวจย้อนหลัง</button><button class="lnk" id="wkAdmBtn" type="button" hidden>ตั้งค่าการตรวจประจำสัปดาห์ (Admin)</button><span id="wkMe"></span></div>
   </section>
 
@@ -652,6 +662,7 @@ dialog.wide[open]{display:flex;flex-direction:column}
   <p class="sub" id="wkDSub"></p>
   <dl class="wkinfo" id="wkInfo"></dl>
   <p id="wkHint"></p>
+  <p class="sub" style="margin:0 0 12px">หลังยืนยัน หน้านี้จะสร้าง PDF 2 ไฟล์ (ALL PAGES และ SUMMARY 4 PAGES) เพื่อแนบไปกับอีเมล ใช้เวลาประมาณ 10–20 วินาที อย่าเพิ่งปิดหน้า</p>
   <fieldset><legend><label for="wkNote">หมายเหตุ (ถ้ามี)</label></legend><textarea id="wkNote" maxlength="300" placeholder="เช่น ตรวจครบทุกแถว, รออะไหล่จอแถว 31"></textarea></fieldset>
   <p class="err" id="wkDErr" hidden></p>
   <div class="acts"><button class="btn" id="wkDNo" type="button">ยกเลิก</button><button class="btn pri" id="wkDYes" type="button">ยืนยันการตรวจ</button></div>
@@ -1302,10 +1313,12 @@ function flattenVertical(root){
     e.appendChild(sp);
   });
 }
-function exportPdf(){
-  if(busy||!mayExport())return;busy=true;toast('กำลังสร้าง PDF…'+exportNote());
+/* sink (optional): give the file to it instead of offering it to the person (PDF แนบอีเมลของการตรวจประจำสัปดาห์) */
+function exportPdf(sink){
+  if(typeof sink!=='function')sink=null;
+  if(busy||(!sink&&!mayExport()))return Promise.resolve(false);busy=true;if(!sink)toast('กำลังสร้าง PDF…'+exportNote());
   useSaved=true;var wrap=el('div','offscreen'),node=reportNode();useSaved=false;wrap.appendChild(node);document.body.appendChild(wrap);
-  Promise.all([loadLib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'),document.fonts?document.fonts.ready:null])
+  return Promise.all([loadLib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'),document.fonts?document.fonts.ready:null])
   .then(function(){
     flattenVertical(node);
     var blks=[].slice.call(node.querySelectorAll(':scope > .blk'));
@@ -1354,10 +1367,11 @@ function exportPdf(){
       }
       first=false;
     });
-    return offerFile(stamp()+' A340_STATUS_SEAT_PLAN_ALL PAGES.pdf',pdf.output('arraybuffer'),'application/pdf');
+    var nm=stamp()+' A340_STATUS_SEAT_PLAN_ALL PAGES.pdf',buf=pdf.output('arraybuffer');
+    return sink?sink(nm,buf):offerFile(nm,buf,'application/pdf');
   })
-  .catch(function(){toast('สร้าง PDF ไม่สำเร็จ ลองอีกครั้ง',true)})
-  .then(function(){wrap.remove();busy=false});
+  .catch(function(e){if(sink)throw e;toast('สร้าง PDF ไม่สำเร็จ ลองอีกครั้ง',true)})
+  .then(function(v){wrap.remove();busy=false;return v},function(e){wrap.remove();busy=false;throw e});
 }
 
 /* ---------- EXPORT PDF SUMMARY 4 PAGES (A4 landscape) ---------- */
@@ -1563,10 +1577,11 @@ function buildPages(host){
   pages.forEach(function(p,k){p.querySelector('.pgno').textContent='STATUS SEAT PLAN A340 · หน้า '+(k+1)+'/'+pages.length});
   return pages;
 }
-function exportPdf2(){
-  if(busy||!mayExport())return;busy=true;toast('กำลังสร้าง PDF A4…'+exportNote());
+function exportPdf2(sink){
+  if(typeof sink!=='function')sink=null;
+  if(busy||(!sink&&!mayExport()))return Promise.resolve(false);busy=true;if(!sink)toast('กำลังสร้าง PDF A4…'+exportNote());
   var wrap=el('div','offscreen'),pages;document.body.appendChild(wrap);
-  Promise.all([loadLib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'),document.fonts?document.fonts.ready:null])
+  return Promise.all([loadLib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'),document.fonts?document.fonts.ready:null])
   .then(function(){
     useSaved=true;try{pages=buildPages(wrap)}finally{useSaved=false}
     return pages.reduce(function(p,pg){return p.then(function(arr){return html2canvas(pg,{scale:2,backgroundColor:'#ffffff',logging:false}).then(function(cv){arr.push(cv);return arr})})},Promise.resolve([]));
@@ -1576,10 +1591,11 @@ function exportPdf2(){
     var M=7,W=297-2*M,H=210-2*M;
     cvs.forEach(function(cv,k){if(k)pdf.addPage();var w=W,h=cv.height*W/cv.width;if(h>H){w=w*H/h;h=H}
       pdf.addImage(cv.toDataURL('image/jpeg',0.92),'JPEG',M+(W-w)/2,M,w,h)});
-    return offerFile(stamp()+' A340_STATUS_SEAT_PLAN_SUMMARY_4PAGES.pdf',pdf.output('arraybuffer'),'application/pdf');
+    var nm=stamp()+' A340_STATUS_SEAT_PLAN_SUMMARY_4PAGES.pdf',buf=pdf.output('arraybuffer');
+    return sink?sink(nm,buf):offerFile(nm,buf,'application/pdf');
   })
-  .catch(function(){toast('สร้าง PDF ไม่สำเร็จ ลองอีกครั้ง',true)})
-  .then(function(){wrap.remove();busy=false});
+  .catch(function(e){if(sink)throw e;toast('สร้าง PDF ไม่สำเร็จ ลองอีกครั้ง',true)})
+  .then(function(v){wrap.remove();busy=false;return v},function(e){wrap.remove();busy=false;throw e});
 }
 $('bPdf2').addEventListener('click',function(){guard('EXPORT PDF SUMMARY 4 PAGES',exportPdf2)});
 
@@ -1653,6 +1669,11 @@ function renderWeek(w){
   $('wkTitle').textContent='ตรวจประจำสัปดาห์ '+WEEK.label;
   $('wkDue').textContent=WEEK.skip?'งดตรวจสัปดาห์นี้'+(WEEK.skip.note?' · '+WEEK.skip.note:''):
     now<=due?'กำหนดยืนยันภายใน 12:00 น. · เหลือ '+wkLeft(due-now):'เลยกำหนด 12:00 น. แล้ว · ยังกดได้ถึง '+wkDate(close-60000)+' 23:59 น. (บันทึกว่าเลยกำหนด)';
+  var open=Date.parse(WEEK.open),seg=[['ok','ตามเวลา',wkDate(open)+' 00:00 – '+wkDate(due)+' 12:00 น.'],['late','เลยกำหนด',wkDate(due)+' 12:01 – '+wkDate(close-60000)+' 23:59 น.'],['miss','ไม่ได้ตรวจ','ตั้งแต่ '+wkDate(close)+' 00:00 น. ถ้ายังไม่มีใครกด']],cur=now<=due?0:1;
+  $('wkLine').hidden=!!WEEK.skip;
+  $('wkLine').innerHTML=seg.map(function(x,i){return '<div class="seg '+x[0]+(i===cur?' now':'')+'"><b>'+x[1]+'</b>'+wkEsc(x[2])+'</div>'}).join('');
+  var pv=WEEK.prev,pe=$('wkPrev');pe.hidden=!pv;
+  if(pv)pe.innerHTML='สัปดาห์ก่อน ('+wkEsc(pv.label)+'): '+(pv.skip?wkChip('งดตรวจ'):WK_KEYS.map(function(k){var r=pv.d[k];return (k==='TECH'?'ฝ่ายการช่าง ':'ฝ่ายสื่อสาร ')+wkChip(r?r.st:'-')+(r&&r.name&&r.st!=='ไม่ได้ตรวจ'?' '+wkEsc(r.name)+' · '+wkEsc(wkT(r.at)):'')}).join(' &nbsp; '));
   var g=$('wkGrid');g.innerHTML='';
   WK_KEYS.forEach(function(k){var d=WEEK.depts[k],r=d.done,c=el('div','wkc'),cls,head;
     if(WEEK.skip){cls='skip';head='งดตรวจ'}
@@ -1689,11 +1710,24 @@ $('wkDNo').addEventListener('click',function(){hideDlg($('wkDlg'))});
 $('wkDYes').addEventListener('click',function(){
   var b=$('wkDYes');if(b.disabled)return;b.disabled=true;b.textContent='กำลังบันทึก…';
   apiPost({action:'weekConfirm',dept:wkDept,note:$('wkNote').value.trim()}).then(function(res){
-    if(res&&res.ok){hideDlg($('wkDlg'));toast('ยืนยันแล้ว · '+res.status+' · '+res.result);load()}
+    if(res&&res.ok){hideDlg($('wkDlg'));toast('ยืนยันแล้ว · '+res.status+' · '+res.result);load().then(function(){setTimeout(wkMakePdfs,1500)})}
     else{var e=$('wkDErr');e.hidden=false;e.textContent=(res&&res.message)||(res&&res.error==='forbidden'?'บัญชีนี้มีสิทธิ์ดูอย่างเดียว (Viewer) กดยืนยันไม่ได้':'ยืนยันไม่สำเร็จ ลองอีกครั้ง');if(res&&(res.error==='done'||res.error==='week_skip'))load()}
   },function(){var e=$('wkDErr');e.hidden=false;e.textContent='ติดต่อ Google Sheet ไม่ได้ ลองอีกครั้ง'})
   .then(function(){b.disabled=false;b.textContent='ยืนยันการตรวจ'});
 });
+
+/* PDF แนบอีเมล: หลังกดยืนยัน หน้านี้สร้าง ALL PAGES และ SUMMARY 4 PAGES จากข้อมูล SAVE ล่าสุด แล้วส่งไปเก็บ (Apps Script รับเฉพาะจากคนที่เพิ่งยืนยัน) */
+var wkPdfBusy=false;
+function wkB64(buf){var b=new Uint8Array(buf),s='',k=0x8000;for(var i=0;i<b.length;i+=k)s+=String.fromCharCode.apply(null,b.subarray(i,i+k));return btoa(s)}
+function wkMakePdfs(){
+  if(wkPdfBusy)return;wkPdfBusy=true;
+  var up=function(kind){return function(name,buf){return apiPost({action:'weekPdf',kind:kind,filename:name,data:wkB64(buf)}).then(function(r){if(!r||!r.ok)throw new Error((r&&r.message)||'upload')})}};
+  toast('กำลังสร้าง PDF แนบอีเมล (1/2)… อย่าเพิ่งปิดหน้านี้');
+  exportPdf(up('ALL')).then(function(){toast('กำลังสร้าง PDF แนบอีเมล (2/2)… อย่าเพิ่งปิดหน้านี้');return exportPdf2(up('SUM'))})
+  .then(function(){toast('PDF แนบอีเมลพร้อมแล้ว')},function(){toast('สร้าง PDF แนบอีเมลไม่สำเร็จ (การยืนยันบันทึกแล้ว) อีเมลจะแนบไฟล์ล่าสุดที่มี',true)})
+  .then(function(){wkPdfBusy=false});
+}
+window.addEventListener('beforeunload',function(e){if(wkPdfBusy){e.preventDefault();e.returnValue=''}});
 
 /* ประวัติย้อนหลัง (ทุก Role ดูได้) */
 function wkChip(st){var c=st==='ตามเวลา'?'ok':st==='เลยกำหนด'?'late':st==='ไม่ได้ตรวจ'||/เลยกำหนด/.test(st)?'miss':'';return '<span class="chip '+c+'">'+wkEsc(st)+'</span>'}
@@ -1705,7 +1739,7 @@ $('wkHistBtn').addEventListener('click',function(){
     res.weeks.forEach(function(w){if(w.skip)return;WK_KEYS.forEach(function(k){var st=w.d[k]&&w.d[k].st;if(st)cnt[k][st]=(cnt[k][st]||0)+1})});
     var sum=WK_KEYS.map(function(k){var c=cnt[k];return '<b>'+(k==='TECH'?'ฝ่ายการช่าง':'ฝ่ายสื่อสาร')+'</b> ตามเวลา '+(c['ตามเวลา']||0)+' · เลยกำหนด '+(c['เลยกำหนด']||0)+' · ไม่ได้ตรวจ '+(c['ไม่ได้ตรวจ']||0)}).join('<br>');
     var cell=function(r){if(!r)return '';return wkChip(r.st)+(r.name?'<br>'+wkEsc(r.name)+'<small>'+wkEsc(wkT(r.at))+'</small>':'')+(r.result?'<small>'+wkEsc(r.result)+'</small>':'')+(r.note?'<small>หมายเหตุ: '+wkEsc(r.note)+'</small>':'')};
-    body.innerHTML='<p>'+sum+'</p><div class="tablebox"><table><thead><tr><th>สัปดาห์</th><th>ฝ่ายการช่าง<br><small>เก้าอี้ / Galley / ห้องน้ำ</small></th><th>ฝ่ายสื่อสาร<br><small>จอ Monitor</small></th></tr></thead><tbody>'+
+    body.innerHTML='<p>'+wkChip('ตามเวลา')+' กดภายใน ศุกร์ 12:00 น. (กดได้ตั้งแต่พฤหัส 00:00 น.) &nbsp; '+wkChip('เลยกำหนด')+' กดหลัง ศุกร์ 12:00 น. ถึง พุธ 23:59 น. &nbsp; '+wkChip('ไม่ได้ตรวจ')+' ไม่มีใครกดภายใน พุธ 23:59 น. (ปิดแล้ว กดย้อนหลังไม่ได้)</p><p>'+sum+'</p><div class="tablebox"><table><thead><tr><th>สัปดาห์</th><th>ฝ่ายการช่าง<br><small>เก้าอี้ / Galley / ห้องน้ำ</small></th><th>ฝ่ายสื่อสาร<br><small>จอ Monitor</small></th></tr></thead><tbody>'+
       res.weeks.map(function(w){return '<tr><td>'+wkEsc(w.label)+'</td>'+(w.skip?'<td colspan="2"><span class="chip">งดตรวจ</span>'+(w.skip.note?'<small>'+wkEsc(w.skip.note)+'</small>':'')+'<small>โดย '+wkEsc(w.skip.by)+'</small></td>':'<td>'+cell(w.d.TECH)+'</td><td>'+cell(w.d.COMM)+'</td>')+'</tr>'}).join('')+
       '</tbody></table></div><p>เวลาทั้งหมดเป็นเวลาประเทศไทยจาก Google · ข้อมูลอยู่ในแท็บ "ตรวจประจำสัปดาห์" ของ Google Sheet</p>';
   },function(){body.innerHTML='<p>ติดต่อ Google Sheet ไม่ได้</p>'});
